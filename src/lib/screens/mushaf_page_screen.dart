@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../models/models.dart';
 import '../widgets/recite_controls.dart';
 import '../widgets/reader_theme.dart';
+import 'ayah_actions.dart';
 
 /// Reading mode on a Mushaf page — both share the exact same page layout.
 /// Nazra: text is visible to read along. Hifz: text is hidden; recite from
@@ -329,19 +330,34 @@ class _MushafPageViewState extends State<_MushafPageView>
         ),
       );
     }
-    // Nazra: the whole line is simply visible.
+    // Nazra: the whole line is visible; each word taps to its ayah actions.
     if (!widget.hifz) {
-      final text = line.words.map((w) => w.glyph).join(' ');
       return FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          text,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.rtl,
-          style: TextStyle(
-              fontFamily: mp.fontFamily,
-              fontSize: fontSize,
-              height: 1.0,
-              color: pal.ink),
+          children: [
+            for (final w in line.words) ...[
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: w.surah > 0 && w.ayah > 0
+                    ? () => showAyahActionsSheet(context,
+                        surah: w.surah, ayah: w.ayah)
+                    : null,
+                child: Text(
+                  w.glyph,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                      fontFamily: mp.fontFamily,
+                      fontSize: fontSize,
+                      height: 1.0,
+                      color: pal.ink),
+                ),
+              ),
+              SizedBox(width: fontSize * 0.12),
+            ],
+          ],
         ),
       );
     }
@@ -357,18 +373,29 @@ class _MushafPageViewState extends State<_MushafPageView>
       if (isMatch) {
         shown = _recite.isRevealed(matchCounter);
         matchCounter++;
+      } else if (w.isEnd) {
+        // Ayah stop sign / number: always visible so each ayah's place (and the
+        // end marker) stays anchored on the page even while its words are hidden.
+        shown = true;
       } else {
-        // Marker / spacer: show once the words before it are revealed.
+        // Spacer: show once the words before it are revealed.
         shown = matchCounter <= _recite.revealedCount;
       }
-      children.add(Text(
-        w.glyph,
-        textDirection: TextDirection.rtl,
-        style: TextStyle(
-          fontFamily: mp.fontFamily,
-          fontSize: fontSize,
-          height: 1.0,
-          color: shown ? pal.ink : Colors.transparent,
+      children.add(GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: w.surah > 0 && w.ayah > 0
+            ? () => showAyahActionsSheet(context,
+                surah: w.surah, ayah: w.ayah)
+            : null,
+        child: Text(
+          w.glyph,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontFamily: mp.fontFamily,
+            fontSize: fontSize,
+            height: 1.0,
+            color: shown ? pal.ink : Colors.transparent,
+          ),
         ),
       ));
       children.add(SizedBox(width: fontSize * 0.12));

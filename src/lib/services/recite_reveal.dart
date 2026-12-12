@@ -95,7 +95,7 @@ class ReciteRevealController extends ChangeNotifier {
     await _speech.listen(onResult: (words, isFinal) {
       // Align the running transcript (committed + current phrase) to the page.
       final transcript = '$_committed $words'.trim();
-      final reached = matchedWordCount(_words, transcript);
+      final reached = revealedWordCount(_words, transcript);
       if (reached > _revealed) {
         _revealed = reached;
         notifyListeners();

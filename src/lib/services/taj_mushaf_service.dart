@@ -23,6 +23,7 @@ class TajLine {
   final String text; // joined word glyphs, or header text
   final int? surah; // for surah_name lines
   final List<String> words; // individual word texts (for per-word reveal)
+  final List<List<int>> refs; // per-word [surah, ayah], aligned with [words]
   const TajLine({
     required this.lineNumber,
     required this.type,
@@ -30,6 +31,7 @@ class TajLine {
     required this.text,
     this.surah,
     this.words = const [],
+    this.refs = const [],
   });
 }
 
@@ -146,6 +148,16 @@ class TajMushafService {
     return rec.length >= 3 ? (rec[2] as String) : '';
   }
 
+  /// The [surah, ayah] a word id belongs to (from words.json), or [0,0].
+  List<int> _wordRef(int id) {
+    final w = _words;
+    if (w == null || id < 1 || id > w.length) return const [0, 0];
+    final rec = w[id - 1];
+    return rec.length >= 2
+        ? [(rec[0] as num).toInt(), (rec[1] as num).toInt()]
+        : const [0, 0];
+  }
+
   /// First page on which [surah] appears (its header line).
   Future<int> firstPageOfSurah(int surah) async {
     if (!await init()) throw Exception('Taj data unavailable');
@@ -191,12 +203,14 @@ class TajMushafService {
         final last = (r['last_word_id'] as num?)?.toInt();
         final buf = StringBuffer();
         final words = <String>[];
+        final refs = <List<int>>[];
         if (first != null && last != null) {
           for (var id = first; id <= last; id++) {
             if (id != first) buf.write(' ');
             final t = _wordText(id);
             buf.write(t);
             words.add(t);
+            refs.add(_wordRef(id));
           }
         }
         lines.add(TajLine(
@@ -205,6 +219,7 @@ class TajMushafService {
           centered: centered,
           text: buf.toString(),
           words: words,
+          refs: refs,
         ));
       }
     }

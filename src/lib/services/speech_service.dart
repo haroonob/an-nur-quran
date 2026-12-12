@@ -98,6 +98,24 @@ int matchedWordCount(List<String> targetWords, String spoken) {
   return a.reached;
 }
 
+/// How many leading words have been recited *correctly and in order*, stopping
+/// at the first word not yet said correctly. Unlike [matchedWordCount] this does
+/// NOT count skipped or mispronounced words, so missing an ayah keeps it hidden
+/// instead of revealing it. This is what drives the Hifz page reveal, so the
+/// page only uncovers what your voice has actually reached.
+int revealedWordCount(List<String> targetWords, String spoken) {
+  final a = alignRecitation(targetWords, spoken);
+  var n = 0;
+  for (final s in a.states) {
+    if (s == WordState.correct) {
+      n++;
+    } else {
+      break;
+    }
+  }
+  return n;
+}
+
 /// Per-word recitation status for the live "recite" view.
 enum WordState { pending, correct, wrong }
 

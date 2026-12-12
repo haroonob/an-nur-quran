@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../widgets/recite_controls.dart';
 import '../widgets/reader_theme.dart';
 import 'mushaf_page_screen.dart' show MushafReadMode;
+import 'ayah_actions.dart';
 
 /// Taj Company Indo-Pak 16-line Mushaf page view. Data + font download on
 /// demand the first time, then render fully offline.
@@ -382,34 +383,75 @@ class _TajPageViewState extends State<_TajPageView>
         ),
       );
     }
-    // Nazra: whole line visible.
+    // Nazra: whole line visible; each word taps to its ayah actions.
     if (!widget.hifz) {
-      final text = Text(line.text,
+      // Fall back to a plain line if we have no per-word refs.
+      if (line.words.isEmpty) {
+        final text = Text(line.text,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+                fontFamily: TajMushafService.fontFamily,
+                fontSize: fontSize,
+                height: 1.0,
+                color: pal.ink));
+        final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
+        return line.centered ? Center(child: fitted) : fitted;
+      }
+      final children = <Widget>[];
+      for (var i = 0; i < line.words.length; i++) {
+        final w = line.words[i];
+        if (w.trim().isEmpty) continue;
+        final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
+        children.add(GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: ref[0] > 0 && ref[1] > 0
+              ? () => showAyahActionsSheet(context,
+                  surah: ref[0], ayah: ref[1])
+              : null,
+          child: Text(w,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                  fontFamily: TajMushafService.fontFamily,
+                  fontSize: fontSize,
+                  height: 1.0,
+                  color: pal.ink)),
+        ));
+        children.add(SizedBox(width: fontSize * 0.14));
+      }
+      final row = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.rtl,
-          style: TextStyle(
-              fontFamily: TajMushafService.fontFamily,
-              fontSize: fontSize,
-              height: 1.0,
-              color: pal.ink));
-      final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
-      return line.centered ? Center(child: fitted) : fitted;
+          children: children,
+        ),
+      );
+      return line.centered ? Center(child: row) : row;
     }
 
     // Hifz: per-word reveal driven by the recite controller.
     var matchCounter = matchStart;
     final children = <Widget>[];
-    for (final w in line.words) {
+    for (var i = 0; i < line.words.length; i++) {
+      final w = line.words[i];
       if (w.trim().isEmpty) continue;
       final shown = _recite.isRevealed(matchCounter);
       matchCounter++;
-      children.add(Text(
-        w,
-        textDirection: TextDirection.rtl,
-        style: TextStyle(
-          fontFamily: TajMushafService.fontFamily,
-          fontSize: fontSize,
-          height: 1.0,
-          color: shown ? pal.ink : Colors.transparent,
+      final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
+      children.add(GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: ref[0] > 0 && ref[1] > 0
+            ? () => showAyahActionsSheet(context, surah: ref[0], ayah: ref[1])
+            : null,
+        child: Text(
+          w,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontFamily: TajMushafService.fontFamily,
+            fontSize: fontSize,
+            height: 1.0,
+            color: shown ? pal.ink : Colors.transparent,
+          ),
         ),
       ));
       children.add(SizedBox(width: fontSize * 0.14));
