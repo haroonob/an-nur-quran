@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/mushaf_service.dart';
+import '../services/recite_reveal.dart';
+import '../widgets/recite_controls.dart';
 
 /// Reading mode on a Mushaf page — both share the exact same page layout.
 /// Nazra: text is visible to read along. Hifz: text is hidden; recite from
@@ -127,7 +129,8 @@ class _MushafPageView extends StatefulWidget {
 class _MushafPageViewState extends State<_MushafPageView>
     with AutomaticKeepAliveClientMixin {
   late Future<MushafPage> _future;
-  final Set<int> _revealed = {}; // ayah-line indices revealed in Hifz mode
+  final _recite = ReciteRevealController();
+  bool _wordsSet = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -136,13 +139,28 @@ class _MushafPageViewState extends State<_MushafPageView>
   void initState() {
     super.initState();
     _future = mushafService.loadPage(widget.page);
+    _recite.addListener(_onRecite);
+  }
+
+  void _onRecite() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _recite.removeListener(_onRecite);
+    _recite.dispose();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(_MushafPageView old) {
     super.didUpdateWidget(old);
     // Leaving Hifz mode (or re-entering) starts with everything hidden again.
-    if (old.hifz != widget.hifz) _revealed.clear();
+    if (old.hifz != widget.hifz) {
+      _recite.stop();
+      _recite.reset();
+    }
   }
 
   @override
@@ -185,22 +203,70 @@ class _MushafPageViewState extends State<_MushafPageView>
     );
   }
 
+  /// Count of matchable (recitable) words before each line, so each word gets
+  /// a global match index the recite controller can reveal in order.
+  List<int> _matchStarts(MushafPage mp) {
+    final starts = <int>[];
+    var running = 0;
+    for (final line in mp.lines) {
+      starts.add(running);
+      if (line.type == 'ayah') {
+        for (final w in line.words) {
+          if (!w.isEnd && w.text.trim().isNotEmpty) running++;
+        }
+      }
+    }
+    return starts;
+  }
+
+  List<String> _matchWords(MushafPage mp) {
+    final out = <String>[];
+    for (final line in mp.lines) {
+      if (line.type != 'ayah') continue;
+      for (final w in line.words) {
+        if (!w.isEnd && w.text.trim().isNotEmpty) out.add(w.text);
+      }
+    }
+    return out;
+  }
+
   Widget _buildPage(BuildContext context, MushafPage mp) {
+    // Register the page's recitable words once (keeps reveal progress stable).
+    if (!_wordsSet) {
+      _wordsSet = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _recite.setWords(_matchWords(mp));
+      });
+    }
+    final starts = _matchStarts(mp);
     return LayoutBuilder(builder: (context, c) {
       // 15 text lines + a little chrome; size glyphs to fill the height.
-      final lineHeight = (c.maxHeight - 24) / 15;
+      final barSpace = widget.hifz ? 56.0 : 0.0;
+      final lineHeight = (c.maxHeight - 24 - barSpace) / 15;
       final fontSize = lineHeight * 0.62;
       final cs = Theme.of(context).colorScheme;
       return Container(
         color: cs.surface,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            for (final entry in mp.lines.asMap().entries)
-              SizedBox(
-                height: lineHeight,
-                child: _line(context, mp, entry.value, entry.key, fontSize, cs),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final entry in mp.lines.asMap().entries)
+                    SizedBox(
+                      height: lineHeight,
+                      child: _line(context, mp, entry.value, entry.key,
+                          starts[entry.key], fontSize, cs),
+                    ),
+                ],
+              ),
+            ),
+            if (widget.hifz)
+              ReciteControls(
+                controller: _recite,
+                onReset: () => _recite.reset(),
               ),
           ],
         ),
@@ -208,8 +274,8 @@ class _MushafPageViewState extends State<_MushafPageView>
     });
   }
 
-  Widget _line(BuildContext context, MushafPage mp, MushafLine line,
-      int index, double fontSize, ColorScheme cs) {
+  Widget _line(BuildContext context, MushafPage mp, MushafLine line, int index,
+      int matchStart, double fontSize, ColorScheme cs) {
     if (line.type == 'surah_name') {
       return Center(
         child: Container(
@@ -238,58 +304,68 @@ class _MushafPageViewState extends State<_MushafPageView>
         ),
       );
     }
-    // A justified ayah line: words spread edge-to-edge, RTL.
-    final text = line.words.map((w) => w.glyph).join(' ');
-    final hidden = widget.hifz && !_revealed.contains(index);
-    final lineWidget = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            textDirection: TextDirection.rtl,
-            style: TextStyle(
-              fontFamily: mp.fontFamily,
-              fontSize: fontSize,
-              height: 1.0,
-              // Transparent keeps the exact page layout while hiding the words.
-              color: hidden ? Colors.transparent : cs.onSurface,
-            ),
+    // Nazra: the whole line is simply visible.
+    if (!widget.hifz) {
+      final text = line.words.map((w) => w.glyph).join(' ');
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+              fontFamily: mp.fontFamily, fontSize: fontSize, height: 1.0),
+        ),
+      );
+    }
+
+    // Hifz: reveal word-by-word as the user recites. Each recitable word shows
+    // once the controller has reached it; ayah-number markers reveal with the
+    // word before them. A faint baseline keeps the line's place while hidden.
+    var matchCounter = matchStart;
+    final children = <Widget>[];
+    for (final w in line.words) {
+      final isMatch = !w.isEnd && w.text.trim().isNotEmpty;
+      final bool shown;
+      if (isMatch) {
+        shown = _recite.isRevealed(matchCounter);
+        matchCounter++;
+      } else {
+        // Marker / spacer: show once the words before it are revealed.
+        shown = matchCounter <= _recite.revealedCount;
+      }
+      children.add(Text(
+        w.glyph,
+        textDirection: TextDirection.rtl,
+        style: TextStyle(
+          fontFamily: mp.fontFamily,
+          fontSize: fontSize,
+          height: 1.0,
+          color: shown ? cs.onSurface : Colors.transparent,
+        ),
+      ));
+      children.add(SizedBox(width: fontSize * 0.12));
+    }
+    final anyHidden = matchStart < _recite.total &&
+        matchCounter > _recite.revealedCount;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (anyHidden)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: fontSize * 0.1,
+            child: Divider(height: 1, color: cs.outlineVariant),
           ),
-        ],
-      ),
-    );
-    if (!widget.hifz) return lineWidget;
-    // In Hifz mode: tap a line to reveal it (recite from memory first).
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() {
-        if (!_revealed.remove(index)) _revealed.add(index);
-      }),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (hidden)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: fontSize * 0.1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                        color: cs.outlineVariant,
-                        width: 1,
-                        style: BorderStyle.solid),
-                  ),
-                ),
-                child: const SizedBox(height: 1),
-              ),
-            ),
-          lineWidget,
-        ],
-      ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: TextDirection.rtl,
+            children: children,
+          ),
+        ),
+      ],
     );
   }
 }

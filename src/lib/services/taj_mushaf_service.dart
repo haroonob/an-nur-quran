@@ -22,12 +22,14 @@ class TajLine {
   final bool centered;
   final String text; // joined word glyphs, or header text
   final int? surah; // for surah_name lines
+  final List<String> words; // individual word texts (for per-word reveal)
   const TajLine({
     required this.lineNumber,
     required this.type,
     required this.centered,
     required this.text,
     this.surah,
+    this.words = const [],
   });
 }
 
@@ -188,10 +190,13 @@ class TajMushafService {
         final first = (r['first_word_id'] as num?)?.toInt();
         final last = (r['last_word_id'] as num?)?.toInt();
         final buf = StringBuffer();
+        final words = <String>[];
         if (first != null && last != null) {
           for (var id = first; id <= last; id++) {
             if (id != first) buf.write(' ');
-            buf.write(_wordText(id));
+            final t = _wordText(id);
+            buf.write(t);
+            words.add(t);
           }
         }
         lines.add(TajLine(
@@ -199,6 +204,7 @@ class TajMushafService {
           type: type,
           centered: centered,
           text: buf.toString(),
+          words: words,
         ));
       }
     }

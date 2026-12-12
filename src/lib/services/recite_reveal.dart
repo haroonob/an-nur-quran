@@ -1,0 +1,120 @@
+import 'package:flutter/foundation.dart';
+
+import 'speech_service.dart';
+
+/// Drives word-by-word reveal of a Mushaf page as the user recites.
+///
+/// The page gives an ordered list of *matchable* word texts (ayah words only —
+/// headers, basmallah and ayah-number markers are not included). As the
+/// listener recognises speech, [revealedCount] advances and the page shows that
+/// many leading words. The reciter can never un-reveal by mis-speaking; the
+/// count only moves forward (via recitation, the Hint button, or Peek).
+class ReciteRevealController extends ChangeNotifier {
+  final SpeechService _speech = SpeechService();
+
+  List<String> _words = const [];
+  int _revealed = 0;
+  bool _listening = false;
+  bool _peek = false; // temporary: reveal everything (peek)
+  String _committed = ''; // transcript from finalised results
+  String _error = '';
+
+  int get total => _words.length;
+  int get revealedCount => _peek ? _words.length : _revealed;
+  bool get isListening => _listening;
+  bool get peeking => _peek;
+  String get error => _error;
+
+  /// True if the matchable word at [matchIndex] (0-based) should be visible.
+  bool isRevealed(int matchIndex) => matchIndex < revealedCount;
+
+  /// Set the page's matchable words. Resets progress.
+  void setWords(List<String> words) {
+    _words = words;
+    _revealed = 0;
+    _committed = '';
+    _peek = false;
+    notifyListeners();
+  }
+
+  void reset() {
+    _revealed = 0;
+    _committed = '';
+    _peek = false;
+    notifyListeners();
+  }
+
+  /// Reveal one more word (a hint when memory fails).
+  void hint() {
+    if (_revealed < _words.length) {
+      _revealed++;
+      notifyListeners();
+    }
+  }
+
+  /// Briefly reveal the whole page, then hide again (unless already recited).
+  void peek(bool on) {
+    _peek = on;
+    notifyListeners();
+  }
+
+  Future<void> toggleListen() async {
+    if (_listening) {
+      await stop();
+    } else {
+      await start();
+    }
+  }
+
+  Future<void> start() async {
+    if (_listening) return;
+    _error = '';
+    _speech.onError = (m) {
+      _error = m;
+      _listening = false;
+      notifyListeners();
+    };
+    _speech.onStatus = (s) {
+      // Recogniser pauses between phrases; restart to keep following a long
+      // recitation until the user stops.
+      if (s == 'done' || s == 'notListening') {
+        if (_listening) _restart();
+      }
+    };
+    _listening = true;
+    notifyListeners();
+    await _listenOnce();
+  }
+
+  Future<void> _restart() async {
+    if (!_listening) return;
+    await _listenOnce();
+  }
+
+  Future<void> _listenOnce() async {
+    await _speech.listen(onResult: (words, isFinal) {
+      // Align the running transcript (committed + current phrase) to the page.
+      final transcript = '$_committed $words'.trim();
+      final reached = matchedWordCount(_words, transcript);
+      if (reached > _revealed) {
+        _revealed = reached;
+        notifyListeners();
+      }
+      if (isFinal) {
+        _committed = transcript;
+      }
+    });
+  }
+
+  Future<void> stop() async {
+    _listening = false;
+    await _speech.stop();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _speech.cancel();
+    super.dispose();
+  }
+}

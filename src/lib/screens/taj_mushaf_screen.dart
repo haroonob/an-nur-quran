@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/taj_mushaf_service.dart';
+import '../services/recite_reveal.dart';
+import '../widgets/recite_controls.dart';
 import 'mushaf_page_screen.dart' show MushafReadMode;
 
 /// Taj Company Indo-Pak 16-line Mushaf page view. Data + font download on
@@ -198,7 +200,8 @@ class _TajPageView extends StatefulWidget {
 class _TajPageViewState extends State<_TajPageView>
     with AutomaticKeepAliveClientMixin {
   late Future<TajPage> _future;
-  final Set<int> _revealed = {};
+  final _recite = ReciteRevealController();
+  bool _wordsSet = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -207,12 +210,27 @@ class _TajPageViewState extends State<_TajPageView>
   void initState() {
     super.initState();
     _future = tajMushafService.loadPage(widget.page);
+    _recite.addListener(_onRecite);
+  }
+
+  void _onRecite() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _recite.removeListener(_onRecite);
+    _recite.dispose();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(_TajPageView old) {
     super.didUpdateWidget(old);
-    if (old.hifz != widget.hifz) _revealed.clear();
+    if (old.hifz != widget.hifz) {
+      _recite.stop();
+      _recite.reset();
+    }
   }
 
   @override
@@ -232,30 +250,74 @@ class _TajPageViewState extends State<_TajPageView>
     );
   }
 
+  List<int> _matchStarts(TajPage tp) {
+    final starts = <int>[];
+    var running = 0;
+    for (final line in tp.lines) {
+      starts.add(running);
+      if (line.type == 'ayah') {
+        for (final w in line.words) {
+          if (w.trim().isNotEmpty) running++;
+        }
+      }
+    }
+    return starts;
+  }
+
+  List<String> _matchWords(TajPage tp) {
+    final out = <String>[];
+    for (final line in tp.lines) {
+      if (line.type != 'ayah') continue;
+      for (final w in line.words) {
+        if (w.trim().isNotEmpty) out.add(w);
+      }
+    }
+    return out;
+  }
+
   Widget _build(BuildContext context, TajPage tp) {
     final cs = Theme.of(context).colorScheme;
+    if (!_wordsSet) {
+      _wordsSet = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _recite.setWords(_matchWords(tp));
+      });
+    }
+    final starts = _matchStarts(tp);
     return LayoutBuilder(builder: (context, c) {
-      final lineHeight = (c.maxHeight - 16) / TajMushafService.linesPerPage;
+      final barSpace = widget.hifz ? 56.0 : 0.0;
+      final lineHeight =
+          (c.maxHeight - 16 - barSpace) / TajMushafService.linesPerPage;
       final fontSize = lineHeight * 0.58;
       return Container(
         color: cs.surface,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            for (final entry in tp.lines.asMap().entries)
-              SizedBox(
-                height: lineHeight,
-                child: _line(context, entry.value, entry.key, fontSize, cs),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final entry in tp.lines.asMap().entries)
+                    SizedBox(
+                      height: lineHeight,
+                      child: _line(context, entry.value, entry.key,
+                          starts[entry.key], fontSize, cs),
+                    ),
+                ],
               ),
+            ),
+            if (widget.hifz)
+              ReciteControls(
+                  controller: _recite, onReset: () => _recite.reset()),
           ],
         ),
       );
     });
   }
 
-  Widget _line(BuildContext context, TajLine line, int index, double fontSize,
-      ColorScheme cs) {
+  Widget _line(BuildContext context, TajLine line, int index, int matchStart,
+      double fontSize, ColorScheme cs) {
     if (line.type == 'surah_name') {
       return Center(
         child: Container(
@@ -289,36 +351,60 @@ class _TajPageViewState extends State<_TajPageView>
         ),
       );
     }
-    // Ayah line: scale to fit page width, RTL.
-    final hidden = widget.hifz && !_revealed.contains(index);
-    final style = TextStyle(
-      fontFamily: TajMushafService.fontFamily,
-      fontSize: fontSize,
-      height: 1.0,
-      color: hidden ? Colors.transparent : cs.onSurface,
-    );
-    final text = Text(line.text, textDirection: TextDirection.rtl, style: style);
-    final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
-    final lineWidget = line.centered ? Center(child: fitted) : fitted;
-    if (!widget.hifz) return lineWidget;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() {
-        if (!_revealed.remove(index)) _revealed.add(index);
-      }),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (hidden)
-            Positioned(
-              left: 10,
-              right: 10,
-              bottom: fontSize * 0.1,
-              child: Divider(height: 1, color: cs.outlineVariant),
-            ),
-          lineWidget,
-        ],
+    // Nazra: whole line visible.
+    if (!widget.hifz) {
+      final text = Text(line.text,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+              fontFamily: TajMushafService.fontFamily,
+              fontSize: fontSize,
+              height: 1.0,
+              color: cs.onSurface));
+      final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
+      return line.centered ? Center(child: fitted) : fitted;
+    }
+
+    // Hifz: per-word reveal driven by the recite controller.
+    var matchCounter = matchStart;
+    final children = <Widget>[];
+    for (final w in line.words) {
+      if (w.trim().isEmpty) continue;
+      final shown = _recite.isRevealed(matchCounter);
+      matchCounter++;
+      children.add(Text(
+        w,
+        textDirection: TextDirection.rtl,
+        style: TextStyle(
+          fontFamily: TajMushafService.fontFamily,
+          fontSize: fontSize,
+          height: 1.0,
+          color: shown ? cs.onSurface : Colors.transparent,
+        ),
+      ));
+      children.add(SizedBox(width: fontSize * 0.14));
+    }
+    final anyHidden =
+        matchStart < _recite.total && matchCounter > _recite.revealedCount;
+    final row = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.rtl,
+        children: children,
       ),
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (anyHidden)
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: fontSize * 0.1,
+            child: Divider(height: 1, color: cs.outlineVariant),
+          ),
+        line.centered ? Center(child: row) : row,
+      ],
     );
   }
 }

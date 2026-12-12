@@ -12,7 +12,9 @@ class MushafWord {
   final int surah;
   final int ayah;
   final bool isEnd; // true for the ayah-number end marker glyph
-  const MushafWord(this.glyph, this.surah, this.ayah, this.isEnd);
+  final String text; // plain Uthmani text (for speech matching), '' for markers
+  const MushafWord(this.glyph, this.surah, this.ayah, this.isEnd,
+      {this.text = ''});
 }
 
 /// One physical line of a Mushaf page.
@@ -119,7 +121,7 @@ class MushafService {
     final url = Uri.parse(
       'https://api.quran.com/api/v4/verses/by_page/$page'
       '?words=true&per_page=all&mushaf=1'
-      '&word_fields=code_v1,line_number,char_type_name',
+      '&word_fields=code_v1,line_number,char_type_name,text_uthmani',
     );
     final resp = await http.get(url);
     if (resp.statusCode != 200) {
@@ -144,8 +146,9 @@ class MushafService {
             (w['code_v1'] as String?) ?? (w['text'] as String?) ?? '';
         if (glyph.isEmpty) continue;
         final isEnd = (w['char_type_name'] as String?) == 'end';
+        final wtext = (w['text_uthmani'] as String?) ?? '';
         byLine.putIfAbsent(line, () => []).add(
-              MushafWord(glyph, surah, ayah, isEnd),
+              MushafWord(glyph, surah, ayah, isEnd, text: wtext),
             );
         lineFirstAyah.putIfAbsent(line, () => [surah, ayah]);
       }
