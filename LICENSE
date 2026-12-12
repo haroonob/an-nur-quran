@@ -1,0 +1,36 @@
+MIT License
+
+Copyright (c) 2026 An-Nur Quran contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+THIRD-PARTY CONTENT (not covered by the MIT license above; each retains its own):
+
+- Quran text & recitation audio — public sources via alquran.cloud and the
+  quran.com API. The Quran text itself is not copyrighted.
+- King Fahd / QCF v1 Mushaf glyph fonts and page layout — distributed by
+  quran.com for Quran applications.
+- Taj Indo-Pak 16-line layout and Indo-Pak Nastaʿleeq word script/font — from
+  the Quranic Universal Library (QUL, qul.tarteel.ai). Redistributed here for
+  free, non-commercial use; see each QUL resource page for its own license.
+
+This app is open-source and distributed free of charge. If you reuse the
+bundled third-party fonts/data, confirm the terms on the source page.

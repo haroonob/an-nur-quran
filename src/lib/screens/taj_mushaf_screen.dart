@@ -1,0 +1,324 @@
+import 'package:flutter/material.dart';
+
+import '../services/taj_mushaf_service.dart';
+import 'mushaf_page_screen.dart' show MushafReadMode;
+
+/// Taj Company Indo-Pak 16-line Mushaf page view. Data + font download on
+/// demand the first time, then render fully offline.
+class TajMushafScreen extends StatefulWidget {
+  final int initialPage;
+  final int? initialSurah; // if set, jump to this surah's first page
+  final String? title;
+  const TajMushafScreen(
+      {super.key, this.initialPage = 1, this.initialSurah, this.title});
+
+  @override
+  State<TajMushafScreen> createState() => _TajMushafScreenState();
+}
+
+class _TajMushafScreenState extends State<TajMushafScreen> {
+  PageController? _controller;
+  late int _page;
+  bool _loading = true;
+  String? _error;
+  double _progress = 0;
+  MushafReadMode _mode = MushafReadMode.nazra;
+
+  @override
+  void initState() {
+    super.initState();
+    _page = widget.initialPage;
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final ok = await tajMushafService.init(
+      onProgress: (v) {
+        if (mounted) setState(() => _progress = v);
+      },
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _loading = false;
+        _error = 'Could not download the Taj 16-line data pack.\n'
+            'Check your connection and try again.';
+      });
+      return;
+    }
+    if (widget.initialSurah != null) {
+      try {
+        _page = await tajMushafService.firstPageOfSurah(widget.initialSurah!);
+      } catch (_) {/* fall back to initialPage */}
+    }
+    _page = _page.clamp(1, tajMushafService.totalPages);
+    _controller = PageController(initialPage: _page - 1);
+    setState(() => _loading = false);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title ?? 'Taj 16-line · page $_page'),
+        centerTitle: true,
+        bottom: (_loading || _error != null) ? null : _modeBar(),
+      ),
+      body: _loading
+          ? _loadingView()
+          : _error != null
+              ? _errorView()
+              : Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: PageView.builder(
+                    controller: _controller,
+                    itemCount: tajMushafService.totalPages,
+                    onPageChanged: (i) => setState(() => _page = i + 1),
+                    itemBuilder: (_, i) => _TajPageView(
+                        page: i + 1, hifz: _mode == MushafReadMode.hifz),
+                  ),
+                ),
+      bottomNavigationBar: (_loading || _error != null)
+          ? null
+          : BottomAppBar(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Next page',
+                    onPressed: _page < tajMushafService.totalPages
+                        ? () => _controller?.nextPage(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut,
+                            )
+                        : null,
+                  ),
+                  Text('Page $_page / ${tajMushafService.totalPages}',
+                      style: Theme.of(context).textTheme.labelLarge),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Previous page',
+                    onPressed: _page > 1
+                        ? () => _controller?.previousPage(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut,
+                            )
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  PreferredSizeWidget _modeBar() {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(52),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8, top: 2),
+        child: SegmentedButton<MushafReadMode>(
+          segments: const [
+            ButtonSegment(
+              value: MushafReadMode.nazra,
+              label: Text('Nazra'),
+              icon: Icon(Icons.menu_book, size: 18),
+            ),
+            ButtonSegment(
+              value: MushafReadMode.hifz,
+              label: Text('Hifz'),
+              icon: Icon(Icons.visibility_off, size: 18),
+            ),
+          ],
+          selected: {_mode},
+          onSelectionChanged: (s) => setState(() => _mode = s.first),
+          showSelectedIcon: false,
+        ),
+      ),
+    );
+  }
+
+  Widget _loadingView() => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.menu_book, size: 40),
+            const SizedBox(height: 16),
+            const Text('Preparing Taj 16-line Mushaf…'),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: 180,
+              child: LinearProgressIndicator(
+                  value: _progress == 0 ? null : _progress),
+            ),
+            const SizedBox(height: 8),
+            const Text('One-time ~2.8 MB download',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ],
+        ),
+      );
+
+  Widget _errorView() => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off, size: 40),
+              const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                  onPressed: _prepare, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+}
+
+class _TajPageView extends StatefulWidget {
+  final int page;
+  final bool hifz;
+  const _TajPageView({required this.page, this.hifz = false});
+
+  @override
+  State<_TajPageView> createState() => _TajPageViewState();
+}
+
+class _TajPageViewState extends State<_TajPageView>
+    with AutomaticKeepAliveClientMixin {
+  late Future<TajPage> _future;
+  final Set<int> _revealed = {};
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = tajMushafService.loadPage(widget.page);
+  }
+
+  @override
+  void didUpdateWidget(_TajPageView old) {
+    super.didUpdateWidget(old);
+    if (old.hifz != widget.hifz) _revealed.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return FutureBuilder<TajPage>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return Center(child: Text('Page ${widget.page}: ${snap.error}'));
+        }
+        return _build(context, snap.data!);
+      },
+    );
+  }
+
+  Widget _build(BuildContext context, TajPage tp) {
+    final cs = Theme.of(context).colorScheme;
+    return LayoutBuilder(builder: (context, c) {
+      final lineHeight = (c.maxHeight - 16) / TajMushafService.linesPerPage;
+      final fontSize = lineHeight * 0.58;
+      return Container(
+        color: cs.surface,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            for (final entry in tp.lines.asMap().entries)
+              SizedBox(
+                height: lineHeight,
+                child: _line(context, entry.value, entry.key, fontSize, cs),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _line(BuildContext context, TajLine line, int index, double fontSize,
+      ColorScheme cs) {
+    if (line.type == 'surah_name') {
+      return Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          decoration: BoxDecoration(
+            border: Border.all(color: cs.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+            color: cs.primaryContainer.withValues(alpha: .4),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          child: Text(
+            line.text,
+            style: TextStyle(
+              fontFamily: TajMushafService.fontFamily,
+              fontSize: fontSize * 0.8,
+              color: cs.onPrimaryContainer,
+            ),
+          ),
+        ),
+      );
+    }
+    if (line.type == 'basmallah') {
+      return Center(
+        child: Text(
+          line.text,
+          style: TextStyle(
+            fontFamily: TajMushafService.fontFamily,
+            fontSize: fontSize * 0.85,
+            color: cs.onSurface,
+          ),
+        ),
+      );
+    }
+    // Ayah line: scale to fit page width, RTL.
+    final hidden = widget.hifz && !_revealed.contains(index);
+    final style = TextStyle(
+      fontFamily: TajMushafService.fontFamily,
+      fontSize: fontSize,
+      height: 1.0,
+      color: hidden ? Colors.transparent : cs.onSurface,
+    );
+    final text = Text(line.text, textDirection: TextDirection.rtl, style: style);
+    final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
+    final lineWidget = line.centered ? Center(child: fitted) : fitted;
+    if (!widget.hifz) return lineWidget;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() {
+        if (!_revealed.remove(index)) _revealed.add(index);
+      }),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (hidden)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: fontSize * 0.1,
+              child: Divider(height: 1, color: cs.outlineVariant),
+            ),
+          lineWidget,
+        ],
+      ),
+    );
+  }
+}
