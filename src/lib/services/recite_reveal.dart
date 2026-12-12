@@ -13,6 +13,7 @@ class ReciteRevealController extends ChangeNotifier {
   final SpeechService _speech = SpeechService();
 
   List<String> _words = const [];
+  List<WordState> _states = const []; // latest per-word alignment
   int _revealed = 0;
   bool _listening = false;
   bool _peek = false; // temporary: reveal everything (peek)
@@ -28,9 +29,17 @@ class ReciteRevealController extends ChangeNotifier {
   /// True if the matchable word at [matchIndex] (0-based) should be visible.
   bool isRevealed(int matchIndex) => matchIndex < revealedCount;
 
+  /// True if the reciter just said this word incorrectly (the next expected
+  /// word they attempted but got wrong). Used to flag a mistake in red.
+  bool isWrong(int matchIndex) =>
+      !_peek &&
+      matchIndex < _states.length &&
+      _states[matchIndex] == WordState.wrong;
+
   /// Set the page's matchable words. Resets progress.
   void setWords(List<String> words) {
     _words = words;
+    _states = const [];
     _revealed = 0;
     _committed = '';
     _peek = false;
@@ -38,6 +47,7 @@ class ReciteRevealController extends ChangeNotifier {
   }
 
   void reset() {
+    _states = const [];
     _revealed = 0;
     _committed = '';
     _peek = false;
@@ -95,11 +105,20 @@ class ReciteRevealController extends ChangeNotifier {
     await _speech.listen(onResult: (words, isFinal) {
       // Align the running transcript (committed + current phrase) to the page.
       final transcript = '$_committed $words'.trim();
-      final reached = revealedWordCount(_words, transcript);
-      if (reached > _revealed) {
-        _revealed = reached;
-        notifyListeners();
+      final a = alignRecitation(_words, transcript);
+      _states = a.states;
+      // Reveal only the leading run of correctly-recited words; a wrong word
+      // stops the reveal and is flagged (shown in red) by isWrong().
+      var reached = 0;
+      for (final s in a.states) {
+        if (s == WordState.correct) {
+          reached++;
+        } else {
+          break;
+        }
       }
+      if (reached > _revealed) _revealed = reached;
+      notifyListeners();
       if (isFinal) {
         _committed = transcript;
       }

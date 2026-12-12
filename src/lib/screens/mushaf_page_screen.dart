@@ -369,17 +369,26 @@ class _MushafPageViewState extends State<_MushafPageView>
     final children = <Widget>[];
     for (final w in line.words) {
       final isMatch = !w.isEnd && w.text.trim().isNotEmpty;
-      final bool shown;
+      final Color color;
       if (isMatch) {
-        shown = _recite.isRevealed(matchCounter);
+        if (_recite.isRevealed(matchCounter)) {
+          color = pal.ink;
+        } else if (_recite.isWrong(matchCounter)) {
+          // Recited incorrectly here — reveal the expected word in red.
+          color = Colors.red.shade700;
+        } else {
+          color = Colors.transparent;
+        }
         matchCounter++;
       } else if (w.isEnd) {
         // Ayah stop sign / number: always visible so each ayah's place (and the
         // end marker) stays anchored on the page even while its words are hidden.
-        shown = true;
+        color = pal.ink;
       } else {
         // Spacer: show once the words before it are revealed.
-        shown = matchCounter <= _recite.revealedCount;
+        color = matchCounter <= _recite.revealedCount
+            ? pal.ink
+            : Colors.transparent;
       }
       children.add(GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -394,7 +403,7 @@ class _MushafPageViewState extends State<_MushafPageView>
             fontFamily: mp.fontFamily,
             fontSize: fontSize,
             height: 1.0,
-            color: shown ? pal.ink : Colors.transparent,
+            color: color,
           ),
         ),
       ));

@@ -435,7 +435,14 @@ class _TajPageViewState extends State<_TajPageView>
     for (var i = 0; i < line.words.length; i++) {
       final w = line.words[i];
       if (w.trim().isEmpty) continue;
-      final shown = _recite.isRevealed(matchCounter);
+      final Color color;
+      if (_recite.isRevealed(matchCounter)) {
+        color = pal.ink;
+      } else if (_recite.isWrong(matchCounter)) {
+        color = Colors.red.shade700; // recited incorrectly here
+      } else {
+        color = Colors.transparent;
+      }
       matchCounter++;
       final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
       children.add(GestureDetector(
@@ -450,7 +457,7 @@ class _TajPageViewState extends State<_TajPageView>
             fontFamily: TajMushafService.fontFamily,
             fontSize: fontSize,
             height: 1.0,
-            color: shown ? pal.ink : Colors.transparent,
+            color: color,
           ),
         ),
       ));
