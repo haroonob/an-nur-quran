@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../data/audio_translation.dart';
 import '../data/quran_data.dart';
 import '../services/audio_service.dart';
 import '../services/content_service.dart';
@@ -124,6 +126,15 @@ class _AyahActionsState extends State<_AyahActions> {
                   },
           ),
           ListTile(
+            leading: const Icon(Icons.ondemand_video),
+            title: const Text('Dr. Israr Ahmed tafsir'),
+            subtitle: const Text('Bayan-ul-Quran, ruku-by-ruku (YouTube)'),
+            onTap: () {
+              Navigator.pop(context);
+              _openIsrarTafsir(messenger);
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.check_circle_outline),
             title: const Text('Memorized up to here'),
             onTap: () {
@@ -134,6 +145,33 @@ class _AyahActionsState extends State<_AyahActions> {
         ],
       ),
     );
+  }
+
+  Future<void> _playRecordedTranslation(
+      String edition, ScaffoldMessengerState messenger) async {
+    try {
+      final urls = await QuranApi().getAudioUrls(widget.surah, edition);
+      if (widget.ayah - 1 < urls.length &&
+          urls[widget.ayah - 1].isNotEmpty) {
+        _audio.playUrl(urls[widget.ayah - 1]);
+        return;
+      }
+    } catch (_) {}
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Recited translation unavailable.')));
+  }
+
+  Future<void> _openIsrarTafsir(ScaffoldMessengerState messenger) async {
+    final name = surahByNumber(widget.surah).nameEnglish;
+    // Bayan-ul-Quran lectures are organised ruku-by-ruku; searching with the
+    // surah + ayah lands on the lecture covering that ruku.
+    final q = Uri.encodeComponent(
+        'Dr Israr Ahmed Bayan ul Quran $name ayat ${widget.ayah}');
+    final uri = Uri.parse('https://www.youtube.com/results?search_query=$q');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Could not open YouTube.')));
+    }
   }
 
   Future<void> _showTranslationPopup() async {
@@ -182,9 +220,20 @@ class _AyahActionsState extends State<_AyahActions> {
                                               .colorScheme
                                               .primary)),
                                 ),
+                                if (audioTranslationFor(e.ed.language) != null)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip:
+                                        'Play recited translation — ${audioTranslationFor(e.ed.language)!.reciter}',
+                                    icon: const Icon(Icons.headset),
+                                    onPressed: () => _playRecordedTranslation(
+                                        audioTranslationFor(e.ed.language)!
+                                            .edition,
+                                        messenger),
+                                  ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  tooltip: 'Listen in ${e.ed.language}',
+                                  tooltip: 'Read aloud (device voice)',
                                   icon: const Icon(Icons.volume_up),
                                   onPressed: () async {
                                     final ok = await TtsService.instance

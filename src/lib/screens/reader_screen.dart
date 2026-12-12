@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
 import '../data/quran_data.dart';
+import '../data/audio_translation.dart';
 import '../models/models.dart';
 import '../services/quran_api.dart';
 import '../services/audio_service.dart';
@@ -490,14 +492,49 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   // ---- Range tools: play / tafsir a span of ayahs ------------------------
 
+  /// First ayah of each ruku in this surah → used for ruku-by-ruku selection.
+  List<({int ruku, int from, int to})> _rukuRanges() {
+    final out = <({int ruku, int from, int to})>[];
+    if (_ayahs == null) return out;
+    int? start;
+    int? curRuku;
+    for (final a in _ayahs!) {
+      if (start == null || a.rukuStart) {
+        if (start != null && curRuku != null) {
+          out.add((ruku: curRuku, from: start, to: a.numberInSurah - 1));
+        }
+        start = a.numberInSurah;
+        curRuku = a.ruku;
+      }
+    }
+    if (start != null && curRuku != null) {
+      out.add((ruku: curRuku, from: start, to: _ayahs!.last.numberInSurah));
+    }
+    return out;
+  }
+
   void _showRangeTools() {
     final n = _ayahs!.length;
     int from = 1;
     int to = n;
     final messenger = ScaffoldMessenger.of(context);
-    final tafsirId = context.read<AppState>().settings.activeTafsirId;
+    final settings = context.read<AppState>().settings;
+    final tafsirId = settings.activeTafsirId;
     final tafsirLang =
         tafsirId == null ? null : (tafsirById(tafsirId)?.language ?? 'English');
+    final rukus = _rukuRanges();
+    // The first active translation that has a recorded audio edition.
+    AudioTranslationEdition? audioTr;
+    String? audioTrLang;
+    for (final id in settings.activeTranslations) {
+      final ed = translationById(id);
+      final at = ed == null ? null : audioTranslationFor(ed.language);
+      if (at != null) {
+        audioTr = at;
+        audioTrLang = ed!.language;
+        break;
+      }
+    }
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -544,6 +581,31 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   ),
                 ],
               ),
+              if (rukus.length > 1) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Ruku'),
+                    const SizedBox(width: 10),
+                    DropdownButton<int>(
+                      hint: const Text('Pick a ruku'),
+                      value: null,
+                      items: [
+                        for (int r = 0; r < rukus.length; r++)
+                          DropdownMenuItem(
+                            value: r,
+                            child: Text(
+                                'Ruku ${r + 1}  (${rukus[r].from}–${rukus[r].to})'),
+                          ),
+                      ],
+                      onChanged: (r) => setSheet(() {
+                        from = rukus[r!].from;
+                        to = rukus[r].to;
+                      }),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               FilledButton.icon(
                 icon: const Icon(Icons.playlist_play),
@@ -555,6 +617,39 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   _audio.playPlaylist(urls);
                   Navigator.pop(ctx);
                 },
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.headset),
+                label: Text(audioTr == null
+                    ? 'Play recited translation (none for your language)'
+                    : 'Play recited translation ($audioTrLang · ${audioTr.reciter})'),
+                onPressed: audioTr == null
+                    ? null
+                    : () async {
+                        Navigator.pop(ctx);
+                        try {
+                          final urls = await _api.getAudioUrls(
+                              widget.surah, audioTr!.edition);
+                          final sel = [
+                            for (int i = from - 1;
+                                i <= to - 1 && i < urls.length;
+                                i++)
+                              urls[i]
+                          ]..removeWhere((u) => u.isEmpty);
+                          if (sel.isEmpty) {
+                            messenger.showSnackBar(const SnackBar(
+                                content:
+                                    Text('Recited translation unavailable.')));
+                          } else {
+                            _audio.playPlaylist(sel);
+                          }
+                        } catch (_) {
+                          messenger.showSnackBar(const SnackBar(
+                              content:
+                                  Text('Recited translation unavailable.')));
+                        }
+                      },
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -677,6 +772,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         },
                 ),
                 ListTile(
+                  leading: const Icon(Icons.ondemand_video),
+                  title: const Text('Dr. Israr Ahmed tafsir'),
+                  subtitle: const Text('Bayan-ul-Quran, ruku-by-ruku (YouTube)'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openIsrarTafsir(
+                        a.numberInSurah, ScaffoldMessenger.of(context));
+                  },
+                ),
+                ListTile(
                   leading: const Icon(Icons.note_add_outlined),
                   title: const Text('Note'),
                   onTap: () {
@@ -747,9 +852,21 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                               .colorScheme
                                               .primary)),
                                 ),
+                                if (audioTranslationFor(e.ed.language) != null)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip:
+                                        'Play recited translation — ${audioTranslationFor(e.ed.language)!.reciter}',
+                                    icon: const Icon(Icons.headset),
+                                    onPressed: () => _playRecordedTranslation(
+                                        ayahNumber,
+                                        audioTranslationFor(e.ed.language)!
+                                            .edition,
+                                        messenger),
+                                  ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  tooltip: 'Listen in ${e.ed.language}',
+                                  tooltip: 'Read aloud (device voice)',
                                   icon: const Icon(Icons.volume_up),
                                   onPressed: () => _speak(
                                       e.text, e.ed.language, messenger),
@@ -780,6 +897,31 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _playRecordedTranslation(
+      int ayah, String edition, ScaffoldMessengerState messenger) async {
+    try {
+      final urls = await _api.getAudioUrls(widget.surah, edition);
+      if (ayah - 1 < urls.length && urls[ayah - 1].isNotEmpty) {
+        _audio.playUrl(urls[ayah - 1]);
+        return;
+      }
+    } catch (_) {}
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Recited translation unavailable.')));
+  }
+
+  Future<void> _openIsrarTafsir(
+      int ayah, ScaffoldMessengerState messenger) async {
+    final name = surahByNumber(widget.surah).nameEnglish;
+    final q = Uri.encodeComponent(
+        'Dr Israr Ahmed Bayan ul Quran $name ayat $ayah');
+    final uri = Uri.parse('https://www.youtube.com/results?search_query=$q');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Could not open YouTube.')));
+    }
   }
 
   Future<void> _speak(

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
 import '../data/quran_data.dart';
+import '../data/audio_translation.dart';
 import '../services/quran_api.dart';
+import '../services/audio_service.dart';
 import '../services/content_service.dart';
 import '../services/tts_service.dart';
 import '../services/font_service.dart';
@@ -20,6 +23,7 @@ class UnderstandScreen extends StatefulWidget {
 
 class _UnderstandScreenState extends State<UnderstandScreen> {
   final _api = QuranApi();
+  final _audio = AudioService();
   int _surah = 1;
   int _from = 1;
   int _to = 7;
@@ -30,6 +34,13 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
   String? _error;
 
   int get _ayahCount => surahByNumber(_surah).ayahCount;
+
+  @override
+  void dispose() {
+    _audio.dispose();
+    TtsService.instance.stop();
+    super.dispose();
+  }
 
   Future<void> _load() async {
     final state = context.read<AppState>();
@@ -220,7 +231,7 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
               style: Theme.of(context).textTheme.bodySmall)
         else
           for (final id in state.settings.activeTranslations)
-            if (trans[id] != null) _transLine(id, trans[id]!),
+            if (trans[id] != null) _transLine(id, trans[id]!, a.ayah),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -239,13 +250,18 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
               onPressed:
                   tafsirId == null ? null : () => _listenTafsir(tafsirId, a.ayah),
             ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.ondemand_video, size: 18),
+              label: const Text('Dr. Israr (ruku)'),
+              onPressed: () => _openIsrarTafsir(a.ayah),
+            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _transLine(String id, String text) {
+  Widget _transLine(String id, String text, int ayah) {
     final ed = translationById(id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -262,9 +278,18 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
                         fontWeight: FontWeight.w600,
                         color: Theme.of(context).colorScheme.primary)),
               ),
+              if (ed != null && audioTranslationFor(ed.language) != null)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip:
+                      'Play recited translation — ${audioTranslationFor(ed.language)!.reciter}',
+                  icon: const Icon(Icons.headset, size: 18),
+                  onPressed: () => _playRecordedTranslation(
+                      audioTranslationFor(ed.language)!.edition, ayah),
+                ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: 'Listen',
+                tooltip: 'Read aloud (device voice)',
                 icon: const Icon(Icons.volume_up, size: 18),
                 onPressed: () => _speak(text, ed?.language ?? 'English'),
               ),
@@ -302,6 +327,31 @@ class _UnderstandScreenState extends State<UnderstandScreen> {
     } catch (e) {
       messenger
           .showSnackBar(SnackBar(content: Text('Could not load tafsir: $e')));
+    }
+  }
+
+  Future<void> _playRecordedTranslation(String edition, int ayah) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final urls = await _api.getAudioUrls(_surah, edition);
+      if (ayah - 1 < urls.length && urls[ayah - 1].isNotEmpty) {
+        _audio.playUrl(urls[ayah - 1]);
+        return;
+      }
+    } catch (_) {}
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Recited translation unavailable.')));
+  }
+
+  Future<void> _openIsrarTafsir(int ayah) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final name = surahByNumber(_surah).nameEnglish;
+    final q = Uri.encodeComponent(
+        'Dr Israr Ahmed Bayan ul Quran $name ayat $ayah');
+    final uri = Uri.parse('https://www.youtube.com/results?search_query=$q');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Could not open YouTube.')));
     }
   }
 

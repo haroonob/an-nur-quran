@@ -154,6 +154,12 @@ class QuranApi {
     return (data['ayahs'] as List).map((a) => a['text'] as String).toList();
   }
 
+  /// Per-ayah audio URLs for a surah in any alquran.cloud audio edition —
+  /// a reciter, or a recorded audio *translation* (e.g. en.walk, ur.khan).
+  /// Returns [] if the edition has no audio for this surah.
+  Future<List<String>> getAudioUrls(int surah, String edition) =>
+      _getAudioUrls(surah, edition);
+
   Future<List<String>> _getAudioUrls(int surah, String edition) async {
     try {
       final res = await http
