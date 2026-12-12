@@ -385,15 +385,9 @@ class TodayScreen extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     FilledButton.icon(
-                      icon: const Icon(Icons.school, size: 18),
-                      label: const Text('Staged practice'),
-                      onPressed: () => recitePortion(context, sabak,
-                          title: 'Sabak · ${sabak.describe()}', staged: true),
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.mic, size: 18),
-                      label: const Text('Recite with the listener'),
-                      onPressed: () => recitePortion(context, sabak,
+                      icon: const Icon(Icons.visibility_off, size: 18),
+                      label: const Text('Memorize (hide & recite)'),
+                      onPressed: () => openMushafHifz(context, sabak.fromSurah,
                           title: 'Sabak · ${sabak.describe()}'),
                     ),
                     OutlinedButton.icon(
@@ -401,6 +395,18 @@ class TodayScreen extends StatelessWidget {
                       label: const Text('Listen'),
                       onPressed: () => recitePortion(context, sabak,
                           title: 'Sabak · ${sabak.describe()}', listen: true),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.repeat, size: 18),
+                      label: const Text('Repeat audio'),
+                      onPressed: () => recitePortion(context, sabak,
+                          title: 'Sabak · ${sabak.describe()}', repeat: true),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.mic, size: 18),
+                      label: const Text('Voice check'),
+                      onPressed: () => recitePortion(context, sabak,
+                          title: 'Sabak · ${sabak.describe()}'),
                     ),
                     TextButton(
                       onPressed: () => _markRecited(
@@ -485,9 +491,9 @@ class TodayScreen extends StatelessWidget {
               spacing: 8,
               children: [
                 FilledButton.icon(
-                  icon: const Icon(Icons.mic, size: 18),
-                  label: const Text('Recite with the listener'),
-                  onPressed: () => recitePortion(context, portion,
+                  icon: const Icon(Icons.visibility_off, size: 18),
+                  label: const Text('Memorize'),
+                  onPressed: () => openMushafHifz(context, portion.fromSurah,
                       title: 'Sabqi · ${portion.describe()}'),
                 ),
                 OutlinedButton.icon(
@@ -495,6 +501,18 @@ class TodayScreen extends StatelessWidget {
                   label: const Text('Listen'),
                   onPressed: () => recitePortion(context, portion,
                       title: 'Sabqi · ${portion.describe()}', listen: true),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.repeat, size: 18),
+                  label: const Text('Repeat audio'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Sabqi · ${portion.describe()}', repeat: true),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.mic, size: 18),
+                  label: const Text('Voice check'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Sabqi · ${portion.describe()}'),
                 ),
                 TextButton(
                   onPressed: () => _markRecited(
@@ -555,9 +573,9 @@ class TodayScreen extends StatelessWidget {
               spacing: 8,
               children: [
                 FilledButton.icon(
-                  icon: const Icon(Icons.mic, size: 18),
-                  label: const Text('Recite with the listener'),
-                  onPressed: () => recitePortion(context, portion,
+                  icon: const Icon(Icons.visibility_off, size: 18),
+                  label: const Text('Memorize'),
+                  onPressed: () => openMushafHifz(context, portion.fromSurah,
                       title: 'Manzil · ${portion.describe()}'),
                 ),
                 OutlinedButton.icon(
@@ -565,6 +583,18 @@ class TodayScreen extends StatelessWidget {
                   label: const Text('Listen'),
                   onPressed: () => recitePortion(context, portion,
                       title: 'Manzil · ${portion.describe()}', listen: true),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.repeat, size: 18),
+                  label: const Text('Repeat audio'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Manzil · ${portion.describe()}', repeat: true),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.mic, size: 18),
+                  label: const Text('Voice check'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Manzil · ${portion.describe()}'),
                 ),
                 TextButton(
                   onPressed: () => _markRecited(

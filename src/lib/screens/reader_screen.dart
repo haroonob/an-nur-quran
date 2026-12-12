@@ -9,6 +9,7 @@ import '../services/audio_service.dart';
 import '../services/font_service.dart';
 import '../services/tts_service.dart';
 import 'memorize_screen.dart';
+import 'recite_launcher.dart';
 import 'mushaf_page_screen.dart';
 import 'taj_mushaf_screen.dart';
 import '../services/mushaf_service.dart';
@@ -275,8 +276,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Memorize / test',
+            tooltip: 'Memorize (hide & recite on the Mushaf)',
             icon: const Icon(Icons.psychology_alt),
+            onPressed: () => openMushafHifz(context, widget.surah,
+                title: '${surahByNumber(widget.surah).nameEnglish} · Hifz'),
+          ),
+          IconButton(
+            tooltip: 'Voice check (word-by-word)',
+            icon: const Icon(Icons.mic_none),
             onPressed: _ayahs == null
                 ? null
                 : () => Navigator.push(

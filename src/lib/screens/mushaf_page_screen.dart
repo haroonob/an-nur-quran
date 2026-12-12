@@ -18,7 +18,9 @@ enum MushafReadMode { nazra, hifz }
 class MushafPageScreen extends StatefulWidget {
   final int initialPage; // 1..604
   final String? title;
-  const MushafPageScreen({super.key, this.initialPage = 1, this.title});
+  final bool startInHifz; // open directly in recite-to-reveal (Hifz) mode
+  const MushafPageScreen(
+      {super.key, this.initialPage = 1, this.title, this.startInHifz = false});
 
   @override
   State<MushafPageScreen> createState() => _MushafPageScreenState();
@@ -42,7 +44,8 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
     super.dispose();
   }
 
-  MushafReadMode _mode = MushafReadMode.nazra;
+  late MushafReadMode _mode =
+      widget.startInHifz ? MushafReadMode.hifz : MushafReadMode.nazra;
 
   @override
   Widget build(BuildContext context) {

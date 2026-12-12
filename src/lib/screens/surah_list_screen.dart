@@ -86,8 +86,8 @@ class _SurahListScreenState extends State<SurahListScreen> {
                 label: const Text('Today\'s Sabak'),
                 onPressed: sabak == null
                     ? null
-                    : () => recitePortion(context, sabak,
-                        title: 'Sabak · ${sabak.describe()}', staged: true),
+                    : () => openMushafHifz(context, sabak.fromSurah,
+                        title: 'Sabak · ${sabak.describe()}'),
               ),
             ),
             const SizedBox(width: 10),

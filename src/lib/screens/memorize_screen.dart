@@ -20,6 +20,7 @@ class MemorizeScreen extends StatefulWidget {
   final bool startInRecite; // open directly in the voice "listener" (Hifz) mode
   final bool staged; // staged practice: Listen×N → Read → Hide & recite
   final bool autoListen; // open in Nazra and play the whole portion once
+  final bool autoRepeat; // open the repeat-range tools immediately
   const MemorizeScreen({
     super.key,
     required this.items,
@@ -28,6 +29,7 @@ class MemorizeScreen extends StatefulWidget {
     this.startInRecite = false,
     this.staged = false,
     this.autoListen = false,
+    this.autoRepeat = false,
   });
 
   @override
@@ -82,6 +84,12 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
           _audio.playPlaylist(
               widget.items.map((a) => a.audioUrl).toList());
         }
+      });
+    }
+    if (widget.autoRepeat) {
+      _mode = _Mode.read;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showRepeatTools();
       });
     }
     // Approximate "karaoke" highlight: spread the ayah's words evenly across

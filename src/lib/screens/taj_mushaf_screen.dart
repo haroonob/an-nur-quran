@@ -16,8 +16,13 @@ class TajMushafScreen extends StatefulWidget {
   final int initialPage;
   final int? initialSurah; // if set, jump to this surah's first page
   final String? title;
+  final bool startInHifz; // open directly in recite-to-reveal (Hifz) mode
   const TajMushafScreen(
-      {super.key, this.initialPage = 1, this.initialSurah, this.title});
+      {super.key,
+      this.initialPage = 1,
+      this.initialSurah,
+      this.title,
+      this.startInHifz = false});
 
   @override
   State<TajMushafScreen> createState() => _TajMushafScreenState();
@@ -29,7 +34,8 @@ class _TajMushafScreenState extends State<TajMushafScreen> {
   bool _loading = true;
   String? _error;
   double _progress = 0;
-  MushafReadMode _mode = MushafReadMode.nazra;
+  late MushafReadMode _mode =
+      widget.startInHifz ? MushafReadMode.hifz : MushafReadMode.nazra;
 
   @override
   void initState() {
