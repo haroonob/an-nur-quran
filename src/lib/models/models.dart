@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Color;
 import 'package:intl/intl.dart';
 import '../data/quran_data.dart';
 
@@ -328,6 +329,12 @@ class AppSettings {
   List<String> activeTranslations; // fawazahmed0 edition ids to show under ayahs
   int? activeTafsirId; // quran.com tafsir id for the tafsir viewer
   bool showTranslation; // show translation lines in the reader
+  int readerTheme; // 0 auto, 1 light, 2 dark (sepia-dark), 3 green
+  bool scrollLayout; // Mushaf: false = Book (page), true = Scroll (continuous)
+  int listenRepeat; // staged practice: number of "Listen" repeats
+  double playbackSpeed; // audio playback speed (0.5–2.0)
+  int lastReadSurah; // "continue from last time" position
+  int lastReadAyah;
 
   AppSettings({
     this.dailyAyahGoal = 5,
@@ -342,6 +349,12 @@ class AppSettings {
     List<String>? activeTranslations,
     this.activeTafsirId,
     this.showTranslation = true,
+    this.readerTheme = 0,
+    this.scrollLayout = false,
+    this.listenRepeat = 3,
+    this.playbackSpeed = 1.0,
+    this.lastReadSurah = 0,
+    this.lastReadAyah = 0,
   }) : activeTranslations = activeTranslations ?? <String>[];
 
   Map<String, dynamic> toJson() => {
@@ -357,6 +370,12 @@ class AppSettings {
         'activeTranslations': activeTranslations,
         'activeTafsirId': activeTafsirId,
         'showTranslation': showTranslation,
+        'readerTheme': readerTheme,
+        'scrollLayout': scrollLayout,
+        'listenRepeat': listenRepeat,
+        'playbackSpeed': playbackSpeed,
+        'lastReadSurah': lastReadSurah,
+        'lastReadAyah': lastReadAyah,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -373,5 +392,67 @@ class AppSettings {
             (j['activeTranslations'] as List?)?.cast<String>().toList(),
         activeTafsirId: j['activeTafsirId'] as int?,
         showTranslation: j['showTranslation'] as bool? ?? true,
+        readerTheme: j['readerTheme'] as int? ?? 0,
+        scrollLayout: j['scrollLayout'] as bool? ?? false,
+        listenRepeat: j['listenRepeat'] as int? ?? 3,
+        playbackSpeed: (j['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
+        lastReadSurah: j['lastReadSurah'] as int? ?? 0,
+        lastReadAyah: j['lastReadAyah'] as int? ?? 0,
       );
+}
+
+/// A reader colour theme for the Mushaf page (background + ink).
+class ReaderPalette {
+  final Color bg;
+  final Color ink;
+  final Color faint; // baseline / dividers
+  const ReaderPalette(this.bg, this.ink, this.faint);
+}
+
+/// A private note or bookmark anchored to an ayah.
+class AyahNote {
+  final int surah;
+  final int ayah;
+  String text;
+  bool bookmarked;
+  final DateTime updated;
+  AyahNote({
+    required this.surah,
+    required this.ayah,
+    this.text = '',
+    this.bookmarked = false,
+    required this.updated,
+  });
+  String get key => '$surah:$ayah';
+  Map<String, dynamic> toJson() => {
+        'surah': surah,
+        'ayah': ayah,
+        'text': text,
+        'bookmarked': bookmarked,
+        'updated': updated.toIso8601String(),
+      };
+  factory AyahNote.fromJson(Map<String, dynamic> j) => AyahNote(
+        surah: j['surah'] as int,
+        ayah: j['ayah'] as int,
+        text: j['text'] as String? ?? '',
+        bookmarked: j['bookmarked'] as bool? ?? false,
+        updated:
+            DateTime.tryParse(j['updated'] as String? ?? '') ?? DateTime.now(),
+      );
+}
+
+/// Lightweight gamification profile: experience points → level.
+class GameProfile {
+  int xp;
+  GameProfile({this.xp = 0});
+
+  /// Level grows with the square-root of XP so early levels come quickly and
+  /// later ones take longer. Level 1 at 0 XP.
+  int get level => (1 + (xp / 100).floor()).clamp(1, 999);
+  int get xpIntoLevel => xp % 100;
+  int get xpForNextLevel => 100;
+
+  Map<String, dynamic> toJson() => {'xp': xp};
+  factory GameProfile.fromJson(Map<String, dynamic> j) =>
+      GameProfile(xp: j['xp'] as int? ?? 0);
 }

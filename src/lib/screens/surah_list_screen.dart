@@ -5,6 +5,8 @@ import '../data/quran_data.dart';
 import '../models/models.dart';
 import '../widgets/responsive.dart';
 import 'reader_screen.dart';
+import 'search_screen.dart';
+import 'recite_launcher.dart';
 
 class SurahListScreen extends StatefulWidget {
   const SurahListScreen({super.key});
@@ -27,9 +29,20 @@ class _SurahListScreenState extends State<SurahListScreen> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Quran')),
+      appBar: AppBar(
+        title: const Text('Recite'),
+        actions: [
+          IconButton(
+            tooltip: 'Search',
+            icon: const Icon(Icons.search),
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SearchScreen())),
+          ),
+        ],
+      ),
       body: Column(
         children: [
+          _startOptions(context, state),
           ContentWidth(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -53,6 +66,48 @@ class _SurahListScreenState extends State<SurahListScreen> {
                 : _list(context, state, list),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _startOptions(BuildContext context, AppState state) {
+    final sabak = state.plan.sabak;
+    final lastSurah = state.settings.lastReadSurah;
+    final lastAyah = state.settings.lastReadAyah;
+    final hasLast = state.hasLastRead;
+    return ContentWidth(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                icon: const Icon(Icons.school, size: 18),
+                label: const Text('Today\'s Sabak'),
+                onPressed: sabak == null
+                    ? null
+                    : () => recitePortion(context, sabak,
+                        title: 'Sabak · ${sabak.describe()}', staged: true),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.history, size: 18),
+                label: const Text('Continue'),
+                onPressed: !hasLast
+                    ? null
+                    : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ReaderScreen(
+                                surah: lastSurah, initialAyah: lastAyah),
+                          ),
+                        ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

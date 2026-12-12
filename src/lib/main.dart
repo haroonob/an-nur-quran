@@ -7,8 +7,8 @@ import 'services/notification_service.dart';
 import 'theme.dart';
 import 'screens/today_screen.dart';
 import 'screens/surah_list_screen.dart';
-import 'screens/revision_screen.dart';
-import 'screens/stats_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/understand_screen.dart';
 import 'screens/settings_screen.dart';
 
 Future<void> main() async {
@@ -57,8 +57,8 @@ class _HomeShellState extends State<HomeShell> {
   final _pages = const [
     TodayScreen(),
     SurahListScreen(),
-    RevisionScreen(),
-    StatsScreen(),
+    DashboardScreen(),
+    UnderstandScreen(),
     SettingsScreen(),
   ];
 
@@ -70,10 +70,10 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today'),
-          NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Quran'),
-          NavigationDestination(icon: Icon(Icons.repeat_outlined), selectedIcon: Icon(Icons.repeat), label: 'Revise'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Stats'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.record_voice_over_outlined), selectedIcon: Icon(Icons.record_voice_over), label: 'Recite'),
+          NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Memorize'),
+          NavigationDestination(icon: Icon(Icons.lightbulb_outline), selectedIcon: Icon(Icons.lightbulb), label: 'Understand'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
         ],
       ),

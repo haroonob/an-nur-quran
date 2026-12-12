@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import '../data/quran_data.dart';
 import 'reader_screen.dart';
 import 'session_setup_screen.dart';
+import 'revision_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -17,7 +18,7 @@ class DashboardScreen extends StatelessWidget {
     final today = state.todayProgress;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hifz')),
+      appBar: AppBar(title: const Text('Memorize')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -129,6 +130,8 @@ class DashboardScreen extends StatelessWidget {
                   : '${state.dueRevisions.length} revisions due'),
               subtitle: const Text('Keep what you memorized strong'),
               trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const RevisionScreen())),
             ),
           ),
           const SizedBox(height: 16),

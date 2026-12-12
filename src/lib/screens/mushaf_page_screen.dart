@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../services/mushaf_service.dart';
 import '../services/recite_reveal.dart';
+import '../state/app_state.dart';
+import '../models/models.dart';
 import '../widgets/recite_controls.dart';
+import '../widgets/reader_theme.dart';
 
 /// Reading mode on a Mushaf page — both share the exact same page layout.
 /// Nazra: text is visible to read along. Hifz: text is hidden; recite from
@@ -47,6 +51,23 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
       appBar: AppBar(
         title: Text(widget.title ?? 'Mushaf · page $_page'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Reader theme',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () {
+              final state = context.read<AppState>();
+              showReaderThemeSheet(
+                context,
+                current: state.settings.readerTheme,
+                onChanged: (v) {
+                  state.updateSettings(state.settings..readerTheme = v);
+                  setState(() {});
+                },
+              );
+            },
+          ),
+        ],
         bottom: _modeBar(),
       ),
       body: Directionality(
@@ -239,6 +260,7 @@ class _MushafPageViewState extends State<_MushafPageView>
       });
     }
     final starts = _matchStarts(mp);
+    final pal = readerPalette(context, context.read<AppState>().settings.readerTheme);
     return LayoutBuilder(builder: (context, c) {
       // 15 text lines + a little chrome; size glyphs to fill the height.
       final barSpace = widget.hifz ? 56.0 : 0.0;
@@ -246,7 +268,7 @@ class _MushafPageViewState extends State<_MushafPageView>
       final fontSize = lineHeight * 0.62;
       final cs = Theme.of(context).colorScheme;
       return Container(
-        color: cs.surface,
+        color: pal.bg,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
           children: [
@@ -258,7 +280,7 @@ class _MushafPageViewState extends State<_MushafPageView>
                     SizedBox(
                       height: lineHeight,
                       child: _line(context, mp, entry.value, entry.key,
-                          starts[entry.key], fontSize, cs),
+                          starts[entry.key], fontSize, cs, pal),
                     ),
                 ],
               ),
@@ -275,7 +297,7 @@ class _MushafPageViewState extends State<_MushafPageView>
   }
 
   Widget _line(BuildContext context, MushafPage mp, MushafLine line, int index,
-      int matchStart, double fontSize, ColorScheme cs) {
+      int matchStart, double fontSize, ColorScheme cs, ReaderPalette pal) {
     if (line.type == 'surah_name') {
       return Center(
         child: Container(
@@ -300,7 +322,7 @@ class _MushafPageViewState extends State<_MushafPageView>
       return Center(
         child: Text(
           line.centeredText ?? '',
-          style: TextStyle(fontSize: fontSize * 0.8, color: cs.onSurface),
+          style: TextStyle(fontSize: fontSize * 0.8, color: pal.ink),
         ),
       );
     }
@@ -313,7 +335,10 @@ class _MushafPageViewState extends State<_MushafPageView>
           text,
           textDirection: TextDirection.rtl,
           style: TextStyle(
-              fontFamily: mp.fontFamily, fontSize: fontSize, height: 1.0),
+              fontFamily: mp.fontFamily,
+              fontSize: fontSize,
+              height: 1.0,
+              color: pal.ink),
         ),
       );
     }
@@ -340,7 +365,7 @@ class _MushafPageViewState extends State<_MushafPageView>
           fontFamily: mp.fontFamily,
           fontSize: fontSize,
           height: 1.0,
-          color: shown ? cs.onSurface : Colors.transparent,
+          color: shown ? pal.ink : Colors.transparent,
         ),
       ));
       children.add(SizedBox(width: fontSize * 0.12));
@@ -355,7 +380,7 @@ class _MushafPageViewState extends State<_MushafPageView>
             left: 12,
             right: 12,
             bottom: fontSize * 0.1,
-            child: Divider(height: 1, color: cs.outlineVariant),
+            child: Divider(height: 1, color: pal.faint),
           ),
         FittedBox(
           fit: BoxFit.scaleDown,

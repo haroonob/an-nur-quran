@@ -13,6 +13,8 @@ Future<void> recitePortion(
   BuildContext context,
   Portion portion, {
   required String title,
+  bool staged = false,
+  bool listen = false,
 }) async {
   final state = context.read<AppState>();
   final settings = state.settings;
@@ -59,7 +61,9 @@ Future<void> recitePortion(
       items: items,
       title: title,
       fontFamily: fontFamily,
-      startInRecite: true,
+      startInRecite: !staged && !listen,
+      staged: staged,
+      autoListen: listen,
     ),
   ));
 }

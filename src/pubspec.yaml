@@ -1,7 +1,7 @@
 name: hifzapp
 description: "An-Nur Quran — your hifz companion & daily Quran."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,6 +17,8 @@ dependencies:
   fl_chart: ^0.68.0
   intl: ^0.19.0
   speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
+  scrollable_positioned_list: ^0.3.8
   flutter_local_notifications: ^17.2.2
   timezone: ^0.9.4
   permission_handler: ^11.3.1

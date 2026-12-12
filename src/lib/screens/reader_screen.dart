@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../state/app_state.dart';
 import '../data/quran_data.dart';
 import '../models/models.dart';
 import '../services/quran_api.dart';
 import '../services/audio_service.dart';
 import '../services/font_service.dart';
+import '../services/tts_service.dart';
 import 'memorize_screen.dart';
 import 'mushaf_page_screen.dart';
 import 'taj_mushaf_screen.dart';
@@ -16,7 +18,10 @@ import 'tafsir_sheet.dart';
 
 class ReaderScreen extends StatefulWidget {
   final int surah;
-  const ReaderScreen({super.key, required this.surah});
+
+  /// Optional ayah to scroll to and briefly highlight (from search / continue).
+  final int? initialAyah;
+  const ReaderScreen({super.key, required this.surah, this.initialAyah});
 
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
@@ -25,24 +30,43 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen> {
   final _api = QuranApi();
   final _audio = AudioService();
+  final _itemScroll = ItemScrollController();
+  final _positions = ItemPositionsListener.create();
   List<Ayah>? _ayahs;
   String? _error;
   String? _fontFamily;
   int? _playingIndex;
+  int? _highlightAyah; // briefly highlighted after a jump
   // editionId -> ayah-ordered translation lines, for active downloaded packs.
   final Map<String, List<String>> _translations = {};
 
   @override
   void initState() {
     super.initState();
+    _highlightAyah = widget.initialAyah;
     _load();
     _audio.currentIndexStream.listen((i) {
       if (mounted) setState(() => _playingIndex = i);
     });
+    // Remember the top-most visible ayah for "Continue from last time".
+    _positions.itemPositions.addListener(_rememberPosition);
+  }
+
+  void _rememberPosition() {
+    final pos = _positions.itemPositions.value;
+    if (pos.isEmpty || _ayahs == null) return;
+    final top = pos
+        .where((p) => p.itemTrailingEdge > 0)
+        .fold<int>(1 << 30, (m, p) => p.index < m ? p.index : m);
+    // index 0 is the surah header; ayah indices start at 1.
+    if (top >= 1 && top <= _ayahs!.length) {
+      context.read<AppState>().setLastRead(widget.surah, top);
+    }
   }
 
   Future<void> _load() async {
     final settings = context.read<AppState>().settings;
+    _audio.setSpeed(settings.playbackSpeed);
     final script = QuranScript.values[settings.scriptIndex];
     final spec = specFor(script);
     try {
@@ -58,10 +82,30 @@ class _ReaderScreenState extends State<ReaderScreen> {
           script: spec.assetTextKey);
       await fontFut;
       await _loadTranslations();
-      if (mounted) setState(() => _ayahs = ayahs);
+      if (mounted) {
+        setState(() => _ayahs = ayahs);
+        _scrollToInitial();
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
+  }
+
+  void _scrollToInitial() {
+    final target = widget.initialAyah;
+    if (target == null || _ayahs == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_itemScroll.isAttached) return;
+      _itemScroll.scrollTo(
+        index: target.clamp(1, _ayahs!.length),
+        duration: const Duration(milliseconds: 500),
+        alignment: 0.1,
+      );
+      // Clear the highlight after a moment.
+      Future.delayed(const Duration(milliseconds: 2500), () {
+        if (mounted) setState(() => _highlightAyah = null);
+      });
+    });
   }
 
   Future<void> _loadTranslations() async {
@@ -112,8 +156,72 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return out;
   }
 
+  Future<void> _editNote(int ayah) async {
+    final state = context.read<AppState>();
+    final existing = state.noteFor(widget.surah, ayah)?.text ?? '';
+    final controller = TextEditingController(text: existing);
+    final info = surahByNumber(widget.surah);
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Note · ${info.nameEnglish} $ayah',
+                style: Theme.of(ctx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 4,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Write a note on this ayah',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (existing.isNotEmpty)
+                  TextButton(
+                    onPressed: () {
+                      state.setNote(widget.surah, ayah, '');
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Delete'),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () {
+                    state.setNote(widget.surah, ayah, controller.text.trim());
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _positions.itemPositions.removeListener(_rememberPosition);
+    TtsService.instance.stop();
     _audio.dispose();
     super.dispose();
   }
@@ -129,6 +237,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
       appBar: AppBar(
         title: Text(info.nameEnglish),
         actions: [
+          IconButton(
+            tooltip: 'Play / tafsir a range',
+            icon: const Icon(Icons.queue_music),
+            onPressed: _ayahs == null ? null : _showRangeTools,
+          ),
           IconButton(
             tooltip: 'Mushaf page view',
             icon: const Icon(Icons.menu_book),
@@ -207,7 +320,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final isIndoPak = context.read<AppState>().settings.scriptIndex == 1;
     return ContentWidth(
       maxWidth: 820,
-      child: ListView.builder(
+      child: ScrollablePositionedList.builder(
+      itemScrollController: _itemScroll,
+      itemPositionsListener: _positions,
       padding: const EdgeInsets.all(16),
       itemCount: _ayahs!.length + 1,
       itemBuilder: (context, i) {
@@ -232,20 +347,28 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
         final idx = i - 1;
         final a = _ayahs![idx];
+        final state = context.watch<AppState>();
         final memorized = a.numberInSurah <= p.memorizedAyahs;
         final playing = _playingIndex == idx;
-        return Container(
+        final highlighted = _highlightAyah == a.numberInSurah;
+        return InkWell(
+          onTap: () => _showAyahActions(a, memorized),
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: playing
-                ? Theme.of(context).colorScheme.primaryContainer
-                : (memorized
-                    ? Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.06)
-                    : null),
+            color: highlighted
+                ? Theme.of(context).colorScheme.tertiaryContainer
+                : (playing
+                    ? Theme.of(context).colorScheme.primaryContainer
+                    : (memorized
+                        ? Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.06)
+                        : null)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -294,6 +417,33 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     Icon(Icons.check_circle,
                         size: 16,
                         color: Theme.of(context).colorScheme.primary),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Bookmark',
+                    icon: Icon(
+                      state.isBookmarked(widget.surah, a.numberInSurah)
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                      color: state.isBookmarked(widget.surah, a.numberInSurah)
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                    onPressed: () => context
+                        .read<AppState>()
+                        .toggleBookmark(widget.surah, a.numberInSurah),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Note',
+                    icon: Icon(
+                      (state.noteFor(widget.surah, a.numberInSurah)?.text ?? '')
+                              .trim()
+                              .isNotEmpty
+                          ? Icons.sticky_note_2
+                          : Icons.note_add_outlined,
+                    ),
+                    onPressed: () => _editNote(a.numberInSurah),
+                  ),
                   if (context.read<AppState>().settings.activeTafsirId != null)
                     IconButton(
                       visualDensity: VisualDensity.compact,
@@ -324,10 +474,315 @@ class _ReaderScreenState extends State<ReaderScreen> {
               ),
             ],
           ),
+          ),
         );
       },
       ),
     );
+  }
+
+  // ---- Range tools: play / tafsir a span of ayahs ------------------------
+
+  void _showRangeTools() {
+    final n = _ayahs!.length;
+    int from = 1;
+    int to = n;
+    final messenger = ScaffoldMessenger.of(context);
+    final tafsirId = context.read<AppState>().settings.activeTafsirId;
+    final tafsirLang =
+        tafsirId == null ? null : (tafsirById(tafsirId)?.language ?? 'English');
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 4,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Play a range',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('From ayah'),
+                  const SizedBox(width: 10),
+                  DropdownButton<int>(
+                    value: from,
+                    items: [
+                      for (int i = 1; i <= n; i++)
+                        DropdownMenuItem(value: i, child: Text('$i')),
+                    ],
+                    onChanged: (v) => setSheet(() {
+                      from = v!;
+                      if (to < from) to = from;
+                    }),
+                  ),
+                  const SizedBox(width: 20),
+                  const Text('to'),
+                  const SizedBox(width: 10),
+                  DropdownButton<int>(
+                    value: to,
+                    items: [
+                      for (int i = from; i <= n; i++)
+                        DropdownMenuItem(value: i, child: Text('$i')),
+                    ],
+                    onChanged: (v) => setSheet(() => to = v!),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                icon: const Icon(Icons.playlist_play),
+                label: const Text('Play recitation'),
+                onPressed: () {
+                  final urls = [
+                    for (int i = from - 1; i <= to - 1; i++) _ayahs![i].audioUrl
+                  ];
+                  _audio.playPlaylist(urls);
+                  Navigator.pop(ctx);
+                },
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.record_voice_over),
+                label: Text(tafsirId == null
+                    ? 'Play tafsir (pick one in Understand)'
+                    : 'Play tafsir aloud ($tafsirLang)'),
+                onPressed: tafsirId == null
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        _speakTafsirRange(
+                            tafsirId, tafsirLang!, from, to, messenger);
+                      },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Spoken tafsir uses your device\'s text-to-speech voice for '
+                'the tafsir\'s language.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _speakTafsirRange(int tafsirId, String language, int from,
+      int to, ScaffoldMessengerState messenger) async {
+    messenger.showSnackBar(SnackBar(
+        content: Text('Reading tafsir for ayah $from–$to…'),
+        duration: const Duration(seconds: 2)));
+    for (int ayah = from; ayah <= to; ayah++) {
+      if (!mounted) return;
+      try {
+        final html = await ContentService.instance
+            .tafsirForAyah(tafsirId, widget.surah, ayah);
+        final text = _stripHtml(html);
+        if (text.trim().isEmpty) continue;
+        final ok = await TtsService.instance
+            .speak('Ayah $ayah. $text', language: language);
+        if (!ok) {
+          messenger.showSnackBar(SnackBar(
+              content: Text('No $language voice installed on this device.')));
+          return;
+        }
+      } catch (_) {/* skip an ayah that fails to load */}
+    }
+  }
+
+  String _stripHtml(String s) =>
+      s.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  // ---- Per-ayah action popup ---------------------------------------------
+
+  void _showAyahActions(Ayah a, bool memorized) {
+    final state = context.read<AppState>();
+    final info = surahByNumber(widget.surah);
+    final tafsirId = state.settings.activeTafsirId;
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final bookmarked = state.isBookmarked(widget.surah, a.numberInSurah);
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text('${info.nameEnglish} · Ayah ${a.numberInSurah}',
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                ),
+                ListTile(
+                  leading: Icon(
+                      bookmarked ? Icons.bookmark : Icons.bookmark_border),
+                  title: Text(bookmarked ? 'Remove bookmark' : 'Bookmark'),
+                  onTap: () {
+                    state.toggleBookmark(widget.surah, a.numberInSurah);
+                    setSheet(() {});
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: const Text('Play recitation'),
+                  onTap: () {
+                    _audio.playUrl(a.audioUrl);
+                    Navigator.pop(ctx);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.translate),
+                  title: const Text('Show translation'),
+                  subtitle: const Text('Read it, or hear it in your language'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showTranslationPopup(a.numberInSurah);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.article_outlined),
+                  title: const Text('Show tafsir'),
+                  enabled: tafsirId != null,
+                  subtitle: tafsirId == null
+                      ? const Text('Pick a tafsir in the Understand tab')
+                      : null,
+                  onTap: tafsirId == null
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          showTafsirSheet(context,
+                              tafsirId: tafsirId,
+                              surah: widget.surah,
+                              ayah: a.numberInSurah);
+                        },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.note_add_outlined),
+                  title: const Text('Note'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _editNote(a.numberInSurah);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: const Text('Memorized up to here'),
+                  onTap: () {
+                    state.setMemorizedAyahs(widget.surah, a.numberInSurah);
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showTranslationPopup(int ayahNumber) async {
+    final state = context.read<AppState>();
+    final ids = state.settings.activeTranslations;
+    final messenger = ScaffoldMessenger.of(context);
+    // Gather text for every active & downloaded translation.
+    final entries = <({TranslationEdition ed, String text})>[];
+    for (final id in ids) {
+      final ed = translationById(id);
+      if (ed == null) continue;
+      final text =
+          await ContentService.instance.translationForAyah(id, widget.surah, ayahNumber);
+      if (text != null) entries.add((ed: ed, text: text));
+    }
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Translation · ${surahByNumber(widget.surah).nameEnglish} '
+            '$ayahNumber'),
+        content: entries.isEmpty
+            ? const Text(
+                'No translation is active yet. Download and select one in the '
+                'Understand tab.')
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final e in entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          crossAxisAlignment: e.ed.rtl
+                              ? CrossAxisAlignment.end
+                              : CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text('${e.ed.name} · ${e.ed.language}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(ctx)
+                                              .colorScheme
+                                              .primary)),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Listen in ${e.ed.language}',
+                                  icon: const Icon(Icons.volume_up),
+                                  onPressed: () => _speak(
+                                      e.text, e.ed.language, messenger),
+                                ),
+                              ],
+                            ),
+                            Text(e.text,
+                                textDirection: e.ed.rtl
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
+                                style: TextStyle(
+                                    fontSize: e.ed.rtl ? 18 : 15, height: 1.5)),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => TtsService.instance.stop(),
+            child: const Text('Stop audio'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _speak(
+      String text, String language, ScaffoldMessengerState messenger) async {
+    final ok = await TtsService.instance.speak(text, language: language);
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('No $language text-to-speech voice on this device. '
+              'Install it in your phone\'s language settings.')));
+    }
   }
 
   Widget _bottomBar(AppState state, SurahInfo info, SurahProgress p) {

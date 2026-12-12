@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' as intl;
 
 import '../state/app_state.dart';
 import '../data/quran_data.dart';
@@ -10,6 +10,11 @@ import 'recite_launcher.dart';
 import 'free_practice_screen.dart';
 import 'diary_screen.dart';
 import 'dashboard_screen.dart';
+import 'stats_screen.dart';
+import 'bookmarks_screen.dart';
+import 'reader_screen.dart';
+import 'settings_screen.dart';
+import '../data/ayah_of_the_day.dart';
 import '../widgets/responsive.dart';
 
 /// The daily hifz plan — Sabak (new), Sabqi (current Parah) and Manzil (old
@@ -23,7 +28,7 @@ class TodayScreen extends StatelessWidget {
     final revisionOnly = state.isRevisionOnlyToday;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Today'),
+        title: const Text('Home'),
         centerTitle: true,
         actions: [
           IconButton(
@@ -47,6 +52,9 @@ class TodayScreen extends StatelessWidget {
         children: [
           _header(context, state),
           const SizedBox(height: 8),
+          _ayahOfDay(context),
+          _activityCard(context, state),
+          _challengeCard(context, state),
           if (!revisionOnly) _sabakCard(context, state),
           if (revisionOnly)
             const Padding(
@@ -62,6 +70,10 @@ class TodayScreen extends StatelessWidget {
             value: revisionOnly,
             onChanged: (v) => state.setRevisionOnlyToday(v),
           ),
+          _statsPeek(context, state),
+          _bookmarksCard(context, state),
+          _remindersCard(context, state),
+          _communityCard(context),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
@@ -82,7 +94,7 @@ class TodayScreen extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            DateFormat('d MMM yyyy').format(DateTime.now()),
+            intl.DateFormat('d MMM yyyy').format(DateTime.now()),
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
@@ -92,6 +104,16 @@ class TodayScreen extends StatelessWidget {
           label: Text('${state.currentStreak} day streak'),
         ),
         const SizedBox(width: 6),
+        Tooltip(
+          message:
+              'Level ${state.game.level} · ${state.game.xpIntoLevel}/${state.game.xpForNextLevel} XP to next',
+          child: Chip(
+            avatar: const Icon(Icons.military_tech,
+                color: Colors.amber, size: 18),
+            label: Text('Lv ${state.game.level}'),
+          ),
+        ),
+        const SizedBox(width: 6),
         IconButton(
           tooltip: 'Classic dashboard',
           icon: const Icon(Icons.dashboard_outlined),
@@ -99,6 +121,235 @@ class TodayScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const DashboardScreen())),
         ),
       ],
+    );
+  }
+
+  // ---- Home cards ---------------------------------------------------------
+
+  Widget _ayahOfDay(BuildContext context) {
+    final d = ayahOfTheDay();
+    final info = surahByNumber(d.surah);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.wb_sunny_outlined,
+                    size: 18, color: Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 6),
+                const Text('Ayah of the day',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(d.arabic,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontSize: 24, height: 1.9)),
+            const SizedBox(height: 8),
+            Text(d.translation,
+                style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => ReaderScreen(
+                          surah: d.surah, initialAyah: d.ayah)),
+                ),
+                child: Text('${info.nameEnglish} · ${d.surah}:${d.ayah}  →'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _activityCard(BuildContext context, AppState state) {
+    final today = state.todayProgress;
+    final goal = state.settings.dailyAyahGoal;
+    final due = state.dueRevisions.length;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text("Today's activity",
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _activityStat('$today/$goal', 'ayahs today', Icons.menu_book),
+                _activityStat('$due', 'revisions due', Icons.repeat),
+                _activityStat('${state.currentStreak}', 'day streak',
+                    Icons.local_fire_department),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: goal == 0 ? 0 : (today / goal).clamp(0, 1),
+                minHeight: 8,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _activityStat(String value, String label, IconData icon) => Column(
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(height: 4),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(label, style: const TextStyle(fontSize: 11)),
+        ],
+      );
+
+  Widget _challengeCard(BuildContext context, AppState state) {
+    // A simple local weekly challenge: memorise 10 new ayahs this week.
+    const target = 10;
+    final done =
+        state.recentLogs(7).fold<int>(0, (s, l) => s + l.ayahsMemorized);
+    final pct = (done / target).clamp(0.0, 1.0);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.emoji_events, color: Colors.amber),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Weekly challenge',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                Text('$done / $target'),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text('Memorise 10 new ayahs this week'),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(value: pct, minHeight: 8),
+            ),
+            if (done >= target)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('✓ Challenge complete — baarakAllah!'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bookmarksCard(BuildContext context, AppState state) {
+    final marks = state.bookmarks;
+    if (marks.isEmpty) return const SizedBox.shrink();
+    final show = marks.take(3).toList();
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.bookmark),
+            title: const Text('Bookmarks'),
+            trailing: TextButton(
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const BookmarksScreen())),
+              child: const Text('See all'),
+            ),
+          ),
+          for (final b in show)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.chevron_right),
+              title: Text(
+                  '${surahByNumber(b.surah).nameEnglish} · ${b.surah}:${b.ayah}'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) =>
+                        ReaderScreen(surah: b.surah, initialAyah: b.ayah)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _remindersCard(BuildContext context, AppState state) {
+    final s = state.settings;
+    final time =
+        '${s.reminderHour.toString().padLeft(2, '0')}:${s.reminderMinute.toString().padLeft(2, '0')}';
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ListTile(
+        leading: const Icon(Icons.notifications_outlined),
+        title: const Text('Daily reminder'),
+        subtitle: Text(s.reminderEnabled
+            ? 'On · every day at $time'
+            : 'Off — tap to set a daily hifz reminder'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const SettingsScreen())),
+      ),
+    );
+  }
+
+  Widget _communityCard(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Opacity(
+        opacity: 0.7,
+        child: ListTile(
+          leading: const Icon(Icons.groups_outlined),
+          title: const Text('Group activities & challenges'),
+          subtitle: const Text(
+              'Coming soon — this needs an online account. An-Nur Quran is '
+              'on-device & account-free today.'),
+          trailing: const Chip(label: Text('Soon')),
+        ),
+      ),
+    );
+  }
+
+  // ---- Stats peek ---------------------------------------------------------
+
+  Widget _statsPeek(BuildContext context, AppState state) {
+    final pct = (state.completionPercent * 100).toStringAsFixed(1);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ListTile(
+        leading: const Icon(Icons.insights),
+        title: const Text('Your progress'),
+        subtitle: Text(
+            '$pct% of the Quran · ${state.memorizedSurahCount} surahs · '
+            '${state.currentStreak} day streak'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const StatsScreen())),
+      ),
     );
   }
 
@@ -134,10 +385,22 @@ class TodayScreen extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     FilledButton.icon(
+                      icon: const Icon(Icons.school, size: 18),
+                      label: const Text('Staged practice'),
+                      onPressed: () => recitePortion(context, sabak,
+                          title: 'Sabak · ${sabak.describe()}', staged: true),
+                    ),
+                    OutlinedButton.icon(
                       icon: const Icon(Icons.mic, size: 18),
                       label: const Text('Recite with the listener'),
                       onPressed: () => recitePortion(context, sabak,
                           title: 'Sabak · ${sabak.describe()}'),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.volume_up, size: 18),
+                      label: const Text('Listen'),
+                      onPressed: () => recitePortion(context, sabak,
+                          title: 'Sabak · ${sabak.describe()}', listen: true),
                     ),
                     TextButton(
                       onPressed: () => _markRecited(
@@ -227,6 +490,12 @@ class TodayScreen extends StatelessWidget {
                   onPressed: () => recitePortion(context, portion,
                       title: 'Sabqi · ${portion.describe()}'),
                 ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.volume_up, size: 18),
+                  label: const Text('Listen'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Sabqi · ${portion.describe()}', listen: true),
+                ),
                 TextButton(
                   onPressed: () => _markRecited(
                       context, state, RevisionType.sabqi, portion),
@@ -290,6 +559,12 @@ class TodayScreen extends StatelessWidget {
                   label: const Text('Recite with the listener'),
                   onPressed: () => recitePortion(context, portion,
                       title: 'Manzil · ${portion.describe()}'),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.volume_up, size: 18),
+                  label: const Text('Listen'),
+                  onPressed: () => recitePortion(context, portion,
+                      title: 'Manzil · ${portion.describe()}', listen: true),
                 ),
                 TextButton(
                   onPressed: () => _markRecited(

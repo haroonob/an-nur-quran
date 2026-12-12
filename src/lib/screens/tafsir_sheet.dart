@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/content_service.dart';
+import '../services/tts_service.dart';
 
 /// Opens the tafsir for an ayah in a draggable bottom sheet.
 Future<void> showTafsirSheet(
@@ -26,6 +27,7 @@ Future<void> showTafsirSheet(
         ayah: ayah,
         rtl: tf?.rtl ?? false,
         title: tf?.name ?? 'Tafsir',
+        language: tf?.language ?? 'English',
       ),
     ),
   );
@@ -36,6 +38,7 @@ class _TafsirBody extends StatefulWidget {
   final int tafsirId, surah, ayah;
   final bool rtl;
   final String title;
+  final String language;
   const _TafsirBody({
     required this.controller,
     required this.tafsirId,
@@ -43,6 +46,7 @@ class _TafsirBody extends StatefulWidget {
     required this.ayah,
     required this.rtl,
     required this.title,
+    required this.language,
   });
 
   @override
@@ -76,11 +80,39 @@ class _TafsirBodyState extends State<_TafsirBody> {
       child: ListView(
         controller: widget.controller,
         children: [
-          Text('${widget.title} — ${widget.surah}:${widget.ayah}',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold)),
+          Row(
+            children: [
+              Expanded(
+                child: Text('${widget.title} — ${widget.surah}:${widget.ayah}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+              ),
+              IconButton(
+                tooltip: 'Listen (${widget.language})',
+                icon: const Icon(Icons.volume_up),
+                onPressed: (_text == null || _text!.isEmpty)
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final ok = await TtsService.instance
+                            .speak(_text!, language: widget.language);
+                        if (!ok) {
+                          messenger.showSnackBar(SnackBar(
+                              content: Text(
+                                  'No ${widget.language} text-to-speech voice '
+                                  'on this device.')));
+                        }
+                      },
+              ),
+              IconButton(
+                tooltip: 'Stop',
+                icon: const Icon(Icons.stop),
+                onPressed: () => TtsService.instance.stop(),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (_error != null)
             Text('Could not load tafsir.\n$_error',

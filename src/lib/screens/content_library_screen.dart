@@ -72,7 +72,7 @@ class _ContentLibraryScreenState extends State<ContentLibraryScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Translations & Tafsir')),
+      appBar: AppBar(title: const Text('Understand')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [

@@ -4,10 +4,20 @@ import 'package:just_audio/just_audio.dart';
 /// auto-advance (used by the reader and recite modes).
 class AudioService {
   final AudioPlayer player = AudioPlayer();
+  double _speed = 1.0;
+
+  /// Set the playback speed (0.5–2.0). Applied to current and future playback.
+  Future<void> setSpeed(double speed) async {
+    _speed = speed.clamp(0.5, 2.0);
+    try {
+      await player.setSpeed(_speed);
+    } catch (_) {/* player not ready yet; applied on next play */}
+  }
 
   Future<void> playUrl(String url) async {
     if (url.isEmpty) return;
     await player.setUrl(url);
+    await player.setSpeed(_speed);
     await player.play();
   }
 
@@ -21,6 +31,7 @@ class AudioService {
       ConcatenatingAudioSource(children: sources),
       initialIndex: startIndex,
     );
+    await player.setSpeed(_speed);
     await player.play();
   }
 

@@ -18,6 +18,14 @@ class TranslationEdition {
       this.id, this.name, this.language, this.author, this.rtl);
 }
 
+/// One result from a translation full-text search.
+class TranslationHit {
+  final int surah;
+  final int ayah;
+  final String text;
+  const TranslationHit(this.surah, this.ayah, this.text);
+}
+
 /// Tafsir editions (quran.com API v4). Fetched per-ayah on demand and cached.
 class TafsirEdition {
   final int id; // quran.com tafsir id
@@ -188,6 +196,28 @@ class ContentService {
       out.add(map['$surah:$n']!);
       n++;
     }
+    return out;
+  }
+
+  /// Full-text search within a downloaded translation edition. Returns matches
+  /// in ayah order (surah, ayah, text), capped at [limit]. Empty if the edition
+  /// is not downloaded.
+  Future<List<TranslationHit>> searchTranslation(String id, String query,
+      {int limit = 200}) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty || !await isTranslationDownloaded(id)) return const [];
+    final map = await _load(id);
+    final out = <TranslationHit>[];
+    for (final e in map.entries) {
+      if (e.value.toLowerCase().contains(q)) {
+        final parts = e.key.split(':');
+        out.add(TranslationHit(
+            int.parse(parts[0]), int.parse(parts[1]), e.value));
+        if (out.length >= limit) break;
+      }
+    }
+    out.sort((a, b) =>
+        a.surah != b.surah ? a.surah - b.surah : a.ayah - b.ayah);
     return out;
   }
 

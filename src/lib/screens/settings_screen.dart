@@ -7,6 +7,7 @@ import '../services/taj_mushaf_service.dart';
 import '../services/quran_api.dart';
 import '../services/notification_service.dart';
 import 'content_library_screen.dart';
+import 'bookmarks_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -78,6 +79,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: s.showTranslation,
             onChanged: (v) => state.updateSettings(s..showTranslation = v),
           ),
+          ListTile(
+            leading: const Icon(Icons.bookmark_outline),
+            title: const Text('Bookmarks & notes'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const BookmarksScreen()),
+            ),
+          ),
 
           const _Header('Daily goal'),
           ListTile(
@@ -110,6 +120,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Dark mode'),
             value: s.darkMode,
             onChanged: (v) => state.updateSettings(s..darkMode = v),
+          ),
+
+          const _Header('Recitation & audio'),
+          ListTile(
+            title: const Text('Playback speed'),
+            subtitle: Text('${s.playbackSpeed.toStringAsFixed(2)}×'),
+            trailing: DropdownButton<double>(
+              value: s.playbackSpeed,
+              items: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+                  .map((v) => DropdownMenuItem(
+                      value: v, child: Text('${v}×')))
+                  .toList(),
+              onChanged: (v) =>
+                  state.updateSettings(s..playbackSpeed = v ?? 1.0),
+            ),
+          ),
+          ListTile(
+            title: const Text('Listen repeats'),
+            subtitle: const Text('Times each portion is played in staged practice'),
+            trailing: DropdownButton<int>(
+              value: s.listenRepeat,
+              items: const [1, 2, 3, 5]
+                  .map((v) => DropdownMenuItem(value: v, child: Text('×$v')))
+                  .toList(),
+              onChanged: (v) =>
+                  state.updateSettings(s..listenRepeat = v ?? 3),
+            ),
           ),
 
           const _Header('About'),

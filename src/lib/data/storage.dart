@@ -12,6 +12,8 @@ class Storage {
   static const _kScores = 'ayah_scores_v1';
   static const _kPlan = 'hifz_plan_v1';
   static const _kDiary = 'diary_v1';
+  static const _kNotes = 'ayah_notes_v1';
+  static const _kGame = 'game_profile_v1';
 
   final SharedPreferences prefs;
   Storage(this.prefs);
@@ -101,4 +103,26 @@ class Storage {
 
   Future<void> saveDiary(List<DiaryEntry> items) => prefs.setString(
       _kDiary, jsonEncode(items.map((e) => e.toJson()).toList()));
+
+  // Notes & bookmarks --------------------------------------------------------
+  Map<String, AyahNote> loadNotes() {
+    final raw = prefs.getString(_kNotes);
+    if (raw == null) return {};
+    final list = (jsonDecode(raw) as List)
+        .map((e) => AyahNote.fromJson(e as Map<String, dynamic>));
+    return {for (final n in list) n.key: n};
+  }
+
+  Future<void> saveNotes(Map<String, AyahNote> map) => prefs.setString(
+      _kNotes, jsonEncode(map.values.map((e) => e.toJson()).toList()));
+
+  // Gamification profile -----------------------------------------------------
+  GameProfile loadGame() {
+    final raw = prefs.getString(_kGame);
+    if (raw == null) return GameProfile();
+    return GameProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  Future<void> saveGame(GameProfile g) =>
+      prefs.setString(_kGame, jsonEncode(g.toJson()));
 }

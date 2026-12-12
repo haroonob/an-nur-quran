@@ -18,12 +18,16 @@ class MemorizeScreen extends StatefulWidget {
   final String title;
   final String? fontFamily;
   final bool startInRecite; // open directly in the voice "listener" (Hifz) mode
+  final bool staged; // staged practice: Listen×N → Read → Hide & recite
+  final bool autoListen; // open in Nazra and play the whole portion once
   const MemorizeScreen({
     super.key,
     required this.items,
     required this.title,
     this.fontFamily,
     this.startInRecite = false,
+    this.staged = false,
+    this.autoListen = false,
   });
 
   @override
@@ -34,7 +38,14 @@ enum _Mode { test, recite, read }
 
 class _MemorizeScreenState extends State<MemorizeScreen> {
   final _speech = SpeechService();
-  late _Mode _mode = widget.startInRecite ? _Mode.recite : _Mode.test;
+  late _Mode _mode = widget.startInRecite
+      ? _Mode.recite
+      : (widget.staged ? _Mode.read : _Mode.test);
+
+  // Staged practice: how many listen-throughs have played for this ayah, and
+  // the target count from settings.
+  int _listenPlays = 0;
+  int get _listenTarget => _appState.settings.listenRepeat.clamp(1, 20);
 
   // Test mode state
   int _ayahIndex = 0;
@@ -64,6 +75,15 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
   void initState() {
     super.initState();
     _appState = context.read<AppState>();
+    if (widget.autoListen) {
+      _mode = _Mode.read;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _audio.playPlaylist(
+              widget.items.map((a) => a.audioUrl).toList());
+        }
+      });
+    }
     // Approximate "karaoke" highlight: spread the ayah's words evenly across
     // the audio duration (the API gives per-ayah audio, not word timings).
     _posSub = _audio.player.positionStream.listen((pos) {
@@ -78,6 +98,13 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
       if (playing != _audioPlaying) setState(() => _audioPlaying = playing);
       if (st.processingState == ProcessingState.completed) {
         setState(() => _audioWord = -1);
+        // Staged practice: auto-replay until the listen target is reached.
+        if (widget.staged && _mode == _Mode.read) {
+          _listenPlays++;
+          if (_listenPlays < _listenTarget && mounted) {
+            _audio.playUrl(_item.audioUrl);
+          }
+        }
       }
     });
   }
@@ -143,6 +170,7 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
     _audio.stop();
     _audioPlaying = false;
     _audioWord = -1;
+    _listenPlays = 0;
   }
 
   Future<void> _toggleListen() async {
@@ -197,6 +225,13 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: 'Repeat a range',
+            icon: const Icon(Icons.repeat),
+            onPressed: _showRepeatTools,
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(52),
           child: Padding(
@@ -233,6 +268,7 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            if (widget.staged) _stagedBanner(),
             Text(
                 '${surahByNumber(_item.surah).nameEnglish} ${_item.ayah}'
                 '   ·   ${_ayahIndex + 1} of ${widget.items.length} in session',
@@ -248,6 +284,206 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
             _controls(),
           ],
         ),
+      ),
+    );
+  }
+
+  // ---- Repeat a range (listen & memorize) ---------------------------------
+  // Builds a playlist from a chosen span of the session, repeated X times,
+  // either ayah-by-ayah (each ayah ×X before moving on) or continuous
+  // (play the whole span, then repeat the span ×X).
+  void _showRepeatTools() {
+    final n = widget.items.length;
+    int from = 1;
+    int to = n;
+    int times = 3;
+    bool ayahByAyah = true;
+    String label(int i) =>
+        '${surahByNumber(widget.items[i - 1].surah).nameEnglish} '
+        '${widget.items[i - 1].ayah}';
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 4,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Repeat to memorize',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('From'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      value: from,
+                      items: [
+                        for (int i = 1; i <= n; i++)
+                          DropdownMenuItem(value: i, child: Text(label(i))),
+                      ],
+                      onChanged: (v) => setSheet(() {
+                        from = v!;
+                        if (to < from) to = from;
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  const Text('To    '),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      value: to,
+                      items: [
+                        for (int i = from; i <= n; i++)
+                          DropdownMenuItem(value: i, child: Text(label(i))),
+                      ],
+                      onChanged: (v) => setSheet(() => to = v!),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Text('Repeat'),
+                  const SizedBox(width: 12),
+                  DropdownButton<int>(
+                    value: times,
+                    items: [
+                      for (final t in [2, 3, 4, 5, 7, 10, 15, 20])
+                        DropdownMenuItem(value: t, child: Text('× $t')),
+                    ],
+                    onChanged: (v) => setSheet(() => times = v!),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ayah by ayah'),
+                subtitle: Text(ayahByAyah
+                    ? 'Repeat each ayah ×$times, then move on'
+                    : 'Play the whole range, then repeat ×$times'),
+                value: ayahByAyah,
+                onChanged: (v) => setSheet(() => ayahByAyah = v),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Start'),
+                onPressed: () {
+                  final urls = <String>[];
+                  if (ayahByAyah) {
+                    for (int i = from - 1; i <= to - 1; i++) {
+                      for (int r = 0; r < times; r++) {
+                        urls.add(widget.items[i].audioUrl);
+                      }
+                    }
+                  } else {
+                    for (int r = 0; r < times; r++) {
+                      for (int i = from - 1; i <= to - 1; i++) {
+                        urls.add(widget.items[i].audioUrl);
+                      }
+                    }
+                  }
+                  setState(() {
+                    _ayahIndex = from - 1;
+                    _mode = _Mode.read;
+                    _resetAyahState();
+                  });
+                  _audio.playPlaylist(urls);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Hint for recite mode: play just the opening of the current ayah (a few
+  /// seconds of the reciter's audio), then stop — a nudge, not the whole ayah.
+  Future<void> _playHintStart() async {
+    await _audio.playUrl(_item.audioUrl);
+    Future.delayed(const Duration(milliseconds: 2800), () {
+      if (mounted && _mode == _Mode.recite) _audio.pause();
+    });
+  }
+
+  // ---- Staged practice banner ---------------------------------------------
+  Widget _stagedBanner() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget step(int n, String label, IconData icon, _Mode m) {
+      final active = _mode == m;
+      return Expanded(
+        child: InkWell(
+          onTap: () {
+            _speech.cancel();
+            setState(() {
+              _mode = m;
+              _listening = false;
+            });
+          },
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                Icon(icon,
+                    size: 20,
+                    color: active ? scheme.primary : scheme.outline),
+                Text('$n. $label',
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight:
+                            active ? FontWeight.w700 : FontWeight.w400,
+                        color: active ? scheme.primary : scheme.outline)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              step(1, 'Listen ×$_listenTarget', Icons.volume_up, _Mode.read),
+              step(2, 'Read', Icons.menu_book, _Mode.test),
+              step(3, 'Hide & recite', Icons.mic, _Mode.recite),
+            ],
+          ),
+          if (_mode == _Mode.read)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Listen ${(_listenPlays + 1).clamp(1, _listenTarget)} of $_listenTarget',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -418,7 +654,10 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
     Color? color;
     Color? bg;
     if (state == WordState.correct) color = Colors.green.shade700;
-    if (state == WordState.wrong) color = Colors.red.shade700;
+    if (state == WordState.wrong) {
+      color = Colors.red.shade700;
+      bg = Colors.red.withValues(alpha: 0.14); // red highlight for wrong words
+    }
     if (!hideUntilReached && state == WordState.pending && i == reached) {
       bg = scheme.primaryContainer;
     }
@@ -482,12 +721,26 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
         if (_mode == _Mode.recite)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton.icon(
-              onPressed: _manualReveal >= _currentWords.length
-                  ? null
-                  : () => setState(() => _manualReveal++),
-              icon: const Icon(Icons.visibility),
-              label: const Text('Reveal next word'),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _manualReveal >= _currentWords.length
+                        ? null
+                        : () => setState(() => _manualReveal++),
+                    icon: const Icon(Icons.visibility),
+                    label: const Text('Reveal word'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _item.audioUrl.isEmpty ? null : _playHintStart,
+                    icon: const Icon(Icons.hearing),
+                    label: const Text('Hint: play start'),
+                  ),
+                ),
+              ],
             ),
           ),
         if (_mode == _Mode.recite || _mode == _Mode.read)

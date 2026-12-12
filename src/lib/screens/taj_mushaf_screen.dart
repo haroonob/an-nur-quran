@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:provider/provider.dart';
+
 import '../services/taj_mushaf_service.dart';
 import '../services/recite_reveal.dart';
+import '../state/app_state.dart';
+import '../models/models.dart';
 import '../widgets/recite_controls.dart';
+import '../widgets/reader_theme.dart';
 import 'mushaf_page_screen.dart' show MushafReadMode;
 
 /// Taj Company Indo-Pak 16-line Mushaf page view. Data + font download on
@@ -74,6 +79,24 @@ class _TajMushafScreenState extends State<TajMushafScreen> {
       appBar: AppBar(
         title: Text(widget.title ?? 'Taj 16-line · page $_page'),
         centerTitle: true,
+        actions: [
+          if (!_loading && _error == null)
+            IconButton(
+              tooltip: 'Reader theme',
+              icon: const Icon(Icons.palette_outlined),
+              onPressed: () {
+                final state = context.read<AppState>();
+                showReaderThemeSheet(
+                  context,
+                  current: state.settings.readerTheme,
+                  onChanged: (v) {
+                    state.updateSettings(state.settings..readerTheme = v);
+                    setState(() {});
+                  },
+                );
+              },
+            ),
+        ],
         bottom: (_loading || _error != null) ? null : _modeBar(),
       ),
       body: _loading
@@ -277,6 +300,8 @@ class _TajPageViewState extends State<_TajPageView>
 
   Widget _build(BuildContext context, TajPage tp) {
     final cs = Theme.of(context).colorScheme;
+    final pal =
+        readerPalette(context, context.read<AppState>().settings.readerTheme);
     if (!_wordsSet) {
       _wordsSet = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -290,7 +315,7 @@ class _TajPageViewState extends State<_TajPageView>
           (c.maxHeight - 16 - barSpace) / TajMushafService.linesPerPage;
       final fontSize = lineHeight * 0.58;
       return Container(
-        color: cs.surface,
+        color: pal.bg,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
           children: [
@@ -302,7 +327,7 @@ class _TajPageViewState extends State<_TajPageView>
                     SizedBox(
                       height: lineHeight,
                       child: _line(context, entry.value, entry.key,
-                          starts[entry.key], fontSize, cs),
+                          starts[entry.key], fontSize, cs, pal),
                     ),
                 ],
               ),
@@ -317,7 +342,7 @@ class _TajPageViewState extends State<_TajPageView>
   }
 
   Widget _line(BuildContext context, TajLine line, int index, int matchStart,
-      double fontSize, ColorScheme cs) {
+      double fontSize, ColorScheme cs, ReaderPalette pal) {
     if (line.type == 'surah_name') {
       return Center(
         child: Container(
@@ -346,7 +371,7 @@ class _TajPageViewState extends State<_TajPageView>
           style: TextStyle(
             fontFamily: TajMushafService.fontFamily,
             fontSize: fontSize * 0.85,
-            color: cs.onSurface,
+            color: pal.ink,
           ),
         ),
       );
@@ -359,7 +384,7 @@ class _TajPageViewState extends State<_TajPageView>
               fontFamily: TajMushafService.fontFamily,
               fontSize: fontSize,
               height: 1.0,
-              color: cs.onSurface));
+              color: pal.ink));
       final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
       return line.centered ? Center(child: fitted) : fitted;
     }
@@ -378,7 +403,7 @@ class _TajPageViewState extends State<_TajPageView>
           fontFamily: TajMushafService.fontFamily,
           fontSize: fontSize,
           height: 1.0,
-          color: shown ? cs.onSurface : Colors.transparent,
+          color: shown ? pal.ink : Colors.transparent,
         ),
       ));
       children.add(SizedBox(width: fontSize * 0.14));
@@ -401,7 +426,7 @@ class _TajPageViewState extends State<_TajPageView>
             left: 10,
             right: 10,
             bottom: fontSize * 0.1,
-            child: Divider(height: 1, color: cs.outlineVariant),
+            child: Divider(height: 1, color: pal.faint),
           ),
         line.centered ? Center(child: row) : row,
       ],

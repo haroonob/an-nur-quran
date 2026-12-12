@@ -16,6 +16,8 @@ class AppState extends ChangeNotifier {
   Map<String, AyahScore> scores;
   HifzPlan plan;
   List<DiaryEntry> diary;
+  Map<String, AyahNote> notes;
+  GameProfile game;
 
   AppState(this.storage)
       : progress = storage.loadProgress(),
@@ -24,7 +26,60 @@ class AppState extends ChangeNotifier {
         settings = storage.loadSettings(),
         scores = storage.loadScores(),
         plan = storage.loadPlan(),
-        diary = storage.loadDiary();
+        diary = storage.loadDiary(),
+        notes = storage.loadNotes(),
+        game = storage.loadGame();
+
+  // ---- Notes & bookmarks ---------------------------------------------------
+
+  AyahNote? noteFor(int surah, int ayah) => notes['$surah:$ayah'];
+  bool isBookmarked(int surah, int ayah) =>
+      notes['$surah:$ayah']?.bookmarked ?? false;
+
+  List<AyahNote> get bookmarks =>
+      notes.values.where((n) => n.bookmarked).toList()
+        ..sort((a, b) => b.updated.compareTo(a.updated));
+  List<AyahNote> get allNotes =>
+      notes.values.where((n) => n.text.trim().isNotEmpty).toList()
+        ..sort((a, b) => b.updated.compareTo(a.updated));
+
+  void setNote(int surah, int ayah, String text) {
+    final k = '$surah:$ayah';
+    final existing = notes[k];
+    notes[k] = AyahNote(
+      surah: surah,
+      ayah: ayah,
+      text: text,
+      bookmarked: existing?.bookmarked ?? false,
+      updated: DateTime.now(),
+    );
+    storage.saveNotes(notes);
+    notifyListeners();
+  }
+
+  void toggleBookmark(int surah, int ayah) {
+    final k = '$surah:$ayah';
+    final existing = notes[k];
+    notes[k] = AyahNote(
+      surah: surah,
+      ayah: ayah,
+      text: existing?.text ?? '',
+      bookmarked: !(existing?.bookmarked ?? false),
+      updated: DateTime.now(),
+    );
+    storage.saveNotes(notes);
+    notifyListeners();
+  }
+
+  // ---- Gamification --------------------------------------------------------
+
+  /// Award [amount] XP (and surface a level-up to listeners).
+  void addXp(int amount) {
+    if (amount <= 0) return;
+    game.xp += amount;
+    storage.saveGame(game);
+    notifyListeners();
+  }
 
   // ---- Derived values ------------------------------------------------------
 
@@ -232,6 +287,7 @@ class AppState extends ChangeNotifier {
     plan.currentJuz = p.juz; // Sabqi follows the Parah you're memorising
     plan.sabak = null;
     savePlan();
+    addXp(50 + p.ayahCount * 10); // memorising a Sabak is the biggest reward
   }
 
   /// The memorised slice inside the current Parah (for Sabqi), or null.
@@ -325,6 +381,7 @@ class AppState extends ChangeNotifier {
     if (countsToday && recited > 0) {
       todayLog().ayahsReviewed += recited;
       storage.saveLogs(logs);
+      addXp(recited * 5 + (withListener ? 10 : 0)); // reviewing earns XP
     }
     notifyListeners();
   }
@@ -339,6 +396,16 @@ class AppState extends ChangeNotifier {
     storage.saveSettings(s);
     notifyListeners();
   }
+
+  /// Remember where the reader was, for "Continue from last time".
+  void setLastRead(int surah, int ayah) {
+    settings.lastReadSurah = surah;
+    settings.lastReadAyah = ayah;
+    storage.saveSettings(settings);
+    // No notifyListeners: avoids rebuilding the open reader on every scroll.
+  }
+
+  bool get hasLastRead => settings.lastReadSurah > 0;
 
   /// Last [days] days of logs, oldest first, filling gaps with empty logs.
   List<DailyLog> recentLogs(int days) {
