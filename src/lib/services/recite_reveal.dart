@@ -29,10 +29,12 @@ class ReciteRevealController extends ChangeNotifier {
   /// True if the matchable word at [matchIndex] (0-based) should be visible.
   bool isRevealed(int matchIndex) => matchIndex < revealedCount;
 
-  /// True if the reciter just said this word incorrectly (the next expected
-  /// word they attempted but got wrong). Used to flag a mistake in red.
+  /// True only for the single word the reciter is currently on, when they just
+  /// said it incorrectly. Limited to the current position so a mistake flags
+  /// exactly one word in red instead of cascading down the page.
   bool isWrong(int matchIndex) =>
       !_peek &&
+      matchIndex == _revealed &&
       matchIndex < _states.length &&
       _states[matchIndex] == WordState.wrong;
 

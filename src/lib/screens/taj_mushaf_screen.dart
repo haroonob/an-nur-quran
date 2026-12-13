@@ -280,6 +280,26 @@ class _TajPageViewState extends State<_TajPageView>
     );
   }
 
+  /// A recitable word has at least one Arabic letter. Ayah-end markers (the
+  /// verse-number glyphs, e.g. '۟' + a PUA digit) have none, so they are not
+  /// matched against speech — they stay visible as anchors instead.
+  static bool _isRecitableWord(String w) {
+    for (final r in w.runes) {
+      if ((r >= 0x0621 && r <= 0x064A) || // Arabic letters
+          r == 0x0671 || // alef wasla
+          r == 0x06A9 || // keheh
+          r == 0x06BE || // heh doachashmee
+          r == 0x06C1 || // heh goal
+          r == 0x06C3 || // teh marbuta goal
+          r == 0x06CC || // farsi yeh
+          r == 0x06D2) {
+        // yeh barree
+        return true;
+      }
+    }
+    return false;
+  }
+
   List<int> _matchStarts(TajPage tp) {
     final starts = <int>[];
     var running = 0;
@@ -287,7 +307,7 @@ class _TajPageViewState extends State<_TajPageView>
       starts.add(running);
       if (line.type == 'ayah') {
         for (final w in line.words) {
-          if (w.trim().isNotEmpty) running++;
+          if (_isRecitableWord(w)) running++;
         }
       }
     }
@@ -299,7 +319,7 @@ class _TajPageViewState extends State<_TajPageView>
     for (final line in tp.lines) {
       if (line.type != 'ayah') continue;
       for (final w in line.words) {
-        if (w.trim().isNotEmpty) out.add(w);
+        if (_isRecitableWord(w)) out.add(w);
       }
     }
     return out;
@@ -435,6 +455,25 @@ class _TajPageViewState extends State<_TajPageView>
     for (var i = 0; i < line.words.length; i++) {
       final w = line.words[i];
       if (w.trim().isEmpty) continue;
+      final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
+      // Ayah-end marker: always visible as an anchor, never matched/flagged.
+      if (!_isRecitableWord(w)) {
+        children.add(GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: ref[0] > 0 && ref[1] > 0
+              ? () => showAyahActionsSheet(context, surah: ref[0], ayah: ref[1])
+              : null,
+          child: Text(w,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                  fontFamily: TajMushafService.fontFamily,
+                  fontSize: fontSize,
+                  height: 1.0,
+                  color: pal.ink)),
+        ));
+        children.add(SizedBox(width: fontSize * 0.14));
+        continue;
+      }
       final Color color;
       if (_recite.isRevealed(matchCounter)) {
         color = pal.ink;
@@ -444,7 +483,6 @@ class _TajPageViewState extends State<_TajPageView>
         color = Colors.transparent;
       }
       matchCounter++;
-      final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
       children.add(GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: ref[0] > 0 && ref[1] > 0

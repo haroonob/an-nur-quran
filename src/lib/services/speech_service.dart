@@ -86,8 +86,22 @@ String normalizeArabic(String input) {
       .replaceAll('آ', 'ا') // آ -> ا
       .replaceAll('أ', 'ا') // أ -> ا
       .replaceAll('إ', 'ا') // إ -> ا
-      .replaceAll('ى', 'ي') // ى -> ي
-      .replaceAll('ة', 'ه'); // ة -> ه
+      .replaceAll('ٱ', 'ا') // alef wasla -> ا
+      // Ya / alef-maqsura forms, incl. Indo-Pak farsi-yeh & yeh-barree.
+      .replaceAll('ى', 'ي')
+      .replaceAll('ی', 'ي') // U+06CC farsi yeh -> ي
+      .replaceAll('ے', 'ي') // U+06D2 yeh barree -> ي
+      .replaceAll('ئ', 'ي') // yeh with hamza -> ي
+      // Heh / ta-marbuta forms, incl. Indo-Pak heh variants.
+      .replaceAll('ة', 'ه')
+      .replaceAll('ۃ', 'ه') // U+06C3 teh marbuta goal -> ه
+      .replaceAll('ھ', 'ه') // U+06BE heh doachashmee -> ه
+      .replaceAll('ہ', 'ه') // U+06C1 heh goal -> ه
+      // Kaf forms.
+      .replaceAll('ک', 'ك') // U+06A9 keheh -> ك
+      .replaceAll('ك', 'ك')
+      // Waw with hamza.
+      .replaceAll('ؤ', 'و');
   return s.trim();
 }
 
