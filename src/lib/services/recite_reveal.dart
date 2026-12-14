@@ -90,15 +90,22 @@ class ReciteRevealController extends ChangeNotifier {
   void _applyTranscript(String transcript) {
     final a = alignRecitation(_words, transcript);
     _states = a.states;
-    var reached = 0;
-    for (final s in a.states) {
-      if (s == WordState.correct) {
-        reached++;
+    // Reveal up to the furthest correctly-recited word. A single isolated slip
+    // (one word the recogniser mis-heard) is bridged so the page keeps moving
+    // with the voice, but a genuine skip — two or more non-correct words in a
+    // row, e.g. a whole missed ayah — stops the reveal there.
+    var reveal = 0;
+    var gap = 0;
+    for (var i = 0; i < a.states.length; i++) {
+      if (a.states[i] == WordState.correct) {
+        reveal = i + 1;
+        gap = 0;
       } else {
-        break;
+        gap++;
+        if (gap > 1) break;
       }
     }
-    if (reached > _revealed) _revealed = reached;
+    if (reveal > _revealed) _revealed = reveal;
     notifyListeners();
   }
 

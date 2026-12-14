@@ -66,6 +66,7 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
   int _audioWord = -1; // word index currently being recited by the audio
   StreamSubscription? _posSub;
   StreamSubscription? _stateSub;
+  StreamSubscription? _idxSub;
   late final AppState _appState;
 
   SessionAyah get _item => widget.items[_ayahIndex];
@@ -83,6 +84,24 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
         if (mounted) {
           _audio.playPlaylist(
               widget.items.map((a) => a.audioUrl).toList());
+        }
+      });
+      // Follow the playlist: keep the displayed ayah (and the Next/Previous
+      // navigation) in step with whichever ayah is currently playing, so the
+      // page visibly advances during a listen-through instead of sitting on the
+      // first ayah.
+      _idxSub = _audio.currentIndexStream.listen((i) {
+        if (!mounted || i == null) return;
+        if (i >= 0 && i < widget.items.length && i != _ayahIndex) {
+          setState(() {
+            _ayahIndex = i;
+            _revealedWords.clear();
+            _revealAll = false;
+            _manualReveal = 0;
+            _heard = '';
+            _align = null;
+            _audioWord = -1;
+          });
         }
       });
     }
@@ -123,6 +142,7 @@ class _MemorizeScreenState extends State<MemorizeScreen> {
     _speech.cancel();
     _posSub?.cancel();
     _stateSub?.cancel();
+    _idxSub?.cancel();
     _audio.dispose();
     super.dispose();
   }
