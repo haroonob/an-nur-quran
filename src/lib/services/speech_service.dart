@@ -179,10 +179,12 @@ RecitationAlignment alignRecitation(List<String> targetWords, String spoken) {
       ti = found + 1;
       si++;
     } else {
-      // Spoken word matches nothing nearby: mark the expected word wrong and
-      // advance past it (an attempted but incorrect word), consume the token.
-      states[ti] = WordState.wrong;
-      ti++;
+      // Spoken word matches neither the expected word nor the next few: it is
+      // noise, the basmala/ta'awwudh recited before the ayah, a filler, or a
+      // recogniser slip. Skip the spoken token WITHOUT charging the target —
+      // the page simply waits at the current word instead of falsely flagging
+      // it red and freezing. (Genuine skipped ayahs are still caught above,
+      // where a *later* target word matches.)
       si++;
     }
   }
