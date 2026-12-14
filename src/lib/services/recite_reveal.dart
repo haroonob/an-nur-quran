@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'speech_service.dart';
+import 'quran_asr_service.dart';
 
 /// Drives word-by-word reveal of a Mushaf page as the user recites.
 ///
@@ -10,7 +11,13 @@ import 'speech_service.dart';
 /// many leading words. The reciter can never un-reveal by mis-speaking; the
 /// count only moves forward (via recitation, the Hint button, or Peek).
 class ReciteRevealController extends ChangeNotifier {
+  /// When true (and the Quran model is downloaded), recitation is recognised
+  /// by the on-device Quran-specific engine instead of the generic recogniser.
+  /// Set from settings before listening starts.
+  static bool useQuranEngine = false;
+
   final SpeechService _speech = SpeechService();
+  final QuranAsrService _quran = QuranAsrService();
 
   List<String> _words = const [];
   List<WordState> _states = const []; // latest per-word alignment
@@ -78,9 +85,36 @@ class ReciteRevealController extends ChangeNotifier {
     }
   }
 
+  /// Run the running transcript through the aligner: reveal the leading run of
+  /// correctly-recited words and record per-word states (for the red flag).
+  void _applyTranscript(String transcript) {
+    final a = alignRecitation(_words, transcript);
+    _states = a.states;
+    var reached = 0;
+    for (final s in a.states) {
+      if (s == WordState.correct) {
+        reached++;
+      } else {
+        break;
+      }
+    }
+    if (reached > _revealed) _revealed = reached;
+    notifyListeners();
+  }
+
   Future<void> start() async {
     if (_listening) return;
     _error = '';
+    // Beta: on-device Quran-specific recogniser, if enabled and ready.
+    if (useQuranEngine) {
+      final ok = await _quran.start((text) => _applyTranscript(text));
+      if (ok) {
+        _listening = true;
+        notifyListeners();
+        return;
+      }
+      // Fall through to the generic recogniser if the Quran engine failed.
+    }
     _speech.onError = (m) {
       _error = m;
       _listening = false;
@@ -107,20 +141,7 @@ class ReciteRevealController extends ChangeNotifier {
     await _speech.listen(onResult: (words, isFinal) {
       // Align the running transcript (committed + current phrase) to the page.
       final transcript = '$_committed $words'.trim();
-      final a = alignRecitation(_words, transcript);
-      _states = a.states;
-      // Reveal only the leading run of correctly-recited words; a wrong word
-      // stops the reveal and is flagged (shown in red) by isWrong().
-      var reached = 0;
-      for (final s in a.states) {
-        if (s == WordState.correct) {
-          reached++;
-        } else {
-          break;
-        }
-      }
-      if (reached > _revealed) _revealed = reached;
-      notifyListeners();
+      _applyTranscript(transcript);
       if (isFinal) {
         _committed = transcript;
       }
@@ -130,12 +151,14 @@ class ReciteRevealController extends ChangeNotifier {
   Future<void> stop() async {
     _listening = false;
     await _speech.stop();
+    await _quran.stop();
     notifyListeners();
   }
 
   @override
   void dispose() {
     _speech.cancel();
+    _quran.dispose();
     super.dispose();
   }
 }

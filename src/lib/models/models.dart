@@ -335,6 +335,7 @@ class AppSettings {
   double playbackSpeed; // audio playback speed (0.5–2.0)
   int lastReadSurah; // "continue from last time" position
   int lastReadAyah;
+  bool useQuranAsr; // beta: on-device Quran-specific recognition engine
 
   AppSettings({
     this.dailyAyahGoal = 5,
@@ -355,6 +356,7 @@ class AppSettings {
     this.playbackSpeed = 1.0,
     this.lastReadSurah = 0,
     this.lastReadAyah = 0,
+    this.useQuranAsr = false,
   }) : activeTranslations = activeTranslations ?? <String>[];
 
   Map<String, dynamic> toJson() => {
@@ -376,6 +378,7 @@ class AppSettings {
         'playbackSpeed': playbackSpeed,
         'lastReadSurah': lastReadSurah,
         'lastReadAyah': lastReadAyah,
+        'useQuranAsr': useQuranAsr,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -398,6 +401,7 @@ class AppSettings {
         playbackSpeed: (j['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
         lastReadSurah: j['lastReadSurah'] as int? ?? 0,
         lastReadAyah: j['lastReadAyah'] as int? ?? 0,
+        useQuranAsr: j['useQuranAsr'] as bool? ?? false,
       );
 }
 

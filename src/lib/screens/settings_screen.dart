@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../services/font_service.dart';
 import '../services/taj_mushaf_service.dart';
 import '../services/quran_api.dart';
+import '../services/quran_asr_service.dart';
 import '../services/notification_service.dart';
 import 'content_library_screen.dart';
 import 'bookmarks_screen.dart';
@@ -18,6 +19,37 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final Map<QuranScript, double?> _downloadProgress = {};
   double? _tajProgress;
+  double? _quranModelProgress;
+  bool _quranModelReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    QuranModelService.instance
+        .isDownloaded()
+        .then((v) => mounted ? setState(() => _quranModelReady = v) : null);
+  }
+
+  Future<void> _downloadQuranModel() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _quranModelProgress = 0);
+    try {
+      await QuranModelService.instance.download(
+        onProgress: (v) =>
+            mounted ? setState(() => _quranModelProgress = v) : null,
+      );
+      if (mounted) {
+        setState(() {
+          _quranModelProgress = null;
+          _quranModelReady = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _quranModelProgress = null);
+      messenger.showSnackBar(
+          SnackBar(content: Text('Model download failed: $e')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +180,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   state.updateSettings(s..listenRepeat = v ?? 3),
             ),
           ),
+
+          const _Header('Recitation recognition (beta)'),
+          SwitchListTile(
+            title: const Text('Quran recognition engine'),
+            subtitle: Text(_quranModelReady
+                ? 'On-device Quran-tuned model (Abdou/quran-asr-small, MIT). '
+                    'More accurate for tajweed than the phone\'s recogniser.'
+                : 'Download the ~36 MB model below, then turn this on.'),
+            value: s.useQuranAsr && _quranModelReady,
+            onChanged: _quranModelReady
+                ? (v) => state.updateSettings(s..useQuranAsr = v)
+                : null,
+          ),
+          if (_quranModelProgress != null)
+            ListTile(
+              title: const Text('Downloading Quran model…'),
+              subtitle: LinearProgressIndicator(
+                  value: _quranModelProgress == 0 ? null : _quranModelProgress),
+            )
+          else if (!_quranModelReady)
+            ListTile(
+              leading: const Icon(Icons.download),
+              title: const Text('Download Quran model (~36 MB)'),
+              subtitle: const Text('One-time, cached on device'),
+              onTap: _downloadQuranModel,
+            )
+          else
+            ListTile(
+              leading: const Icon(Icons.check_circle, color: Colors.green),
+              title: const Text('Quran model installed'),
+              trailing: TextButton(
+                onPressed: () async {
+                  await QuranModelService.instance.delete();
+                  state.updateSettings(s..useQuranAsr = false);
+                  if (mounted) setState(() => _quranModelReady = false);
+                },
+                child: const Text('Remove'),
+              ),
+            ),
 
           const _Header('About'),
           ListTile(

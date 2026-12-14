@@ -82,6 +82,8 @@ class _TajMushafScreenState extends State<TajMushafScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ReciteRevealController.useQuranEngine =
+        context.read<AppState>().settings.useQuranAsr;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title ?? 'Taj 16-line · page $_page'),

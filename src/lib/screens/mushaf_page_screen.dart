@@ -50,6 +50,8 @@ class _MushafPageScreenState extends State<MushafPageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ReciteRevealController.useQuranEngine =
+        context.read<AppState>().settings.useQuranAsr;
     final hifz = _mode == MushafReadMode.hifz;
     return Scaffold(
       appBar: AppBar(
