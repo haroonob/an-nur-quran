@@ -25,6 +25,8 @@ class ReciteRevealController extends ChangeNotifier {
   bool _listening = false;
   bool _peek = false; // temporary: reveal everything (peek)
   String _committed = ''; // transcript from finalised results
+  String _heard = ''; // latest raw transcript (for the on-screen "heard" line)
+  bool _usingQuranEngine = false; // which recogniser is actually running
   String _error = '';
 
   int get total => _words.length;
@@ -32,6 +34,22 @@ class ReciteRevealController extends ChangeNotifier {
   bool get isListening => _listening;
   bool get peeking => _peek;
   String get error => _error;
+
+  /// The most recent recognised text, so the UI can show the reciter exactly
+  /// what the microphone heard (ends the guesswork when nothing reveals).
+  String get heard => _heard;
+
+  /// True when the on-device Quran-specific engine is the one running (vs. the
+  /// generic Android recogniser used as fallback).
+  bool get usingQuranEngine => _usingQuranEngine;
+
+  /// Per-word state for the Nazra "verify" view (all words visible, coloured).
+  WordState stateOf(int matchIndex) =>
+      matchIndex < _states.length ? _states[matchIndex] : WordState.pending;
+
+  /// The matchable word at [matchIndex] has been recited correctly.
+  bool isCorrect(int matchIndex) =>
+      matchIndex < _states.length && _states[matchIndex] == WordState.correct;
 
   /// True if the matchable word at [matchIndex] (0-based) should be visible.
   bool isRevealed(int matchIndex) => matchIndex < revealedCount;
@@ -51,6 +69,7 @@ class ReciteRevealController extends ChangeNotifier {
     _states = const [];
     _revealed = 0;
     _committed = '';
+    _heard = '';
     _peek = false;
     notifyListeners();
   }
@@ -59,6 +78,7 @@ class ReciteRevealController extends ChangeNotifier {
     _states = const [];
     _revealed = 0;
     _committed = '';
+    _heard = '';
     _peek = false;
     notifyListeners();
   }
@@ -88,6 +108,7 @@ class ReciteRevealController extends ChangeNotifier {
   /// Run the running transcript through the aligner: reveal the leading run of
   /// correctly-recited words and record per-word states (for the red flag).
   void _applyTranscript(String transcript) {
+    _heard = transcript.trim();
     final a = alignRecitation(_words, transcript);
     _states = a.states;
     // Reveal up to the furthest correctly-recited word. A single isolated slip
@@ -112,10 +133,13 @@ class ReciteRevealController extends ChangeNotifier {
   Future<void> start() async {
     if (_listening) return;
     _error = '';
+    _heard = '';
+    _usingQuranEngine = false;
     // Beta: on-device Quran-specific recogniser, if enabled and ready.
     if (useQuranEngine) {
       final ok = await _quran.start((text) => _applyTranscript(text));
       if (ok) {
+        _usingQuranEngine = true;
         _listening = true;
         notifyListeners();
         return;

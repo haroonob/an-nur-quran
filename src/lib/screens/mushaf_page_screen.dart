@@ -269,7 +269,7 @@ class _MushafPageViewState extends State<_MushafPageView>
     final pal = readerPalette(context, context.read<AppState>().settings.readerTheme);
     return LayoutBuilder(builder: (context, c) {
       // 15 text lines + a little chrome; size glyphs to fill the height.
-      final barSpace = widget.hifz ? 56.0 : 0.0;
+      final barSpace = widget.hifz ? 84.0 : 76.0;
       final lineHeight = (c.maxHeight - 24 - barSpace) / 15;
       final fontSize = lineHeight * 0.62;
       final cs = Theme.of(context).colorScheme;
@@ -295,11 +295,76 @@ class _MushafPageViewState extends State<_MushafPageView>
               ReciteControls(
                 controller: _recite,
                 onReset: () => _recite.reset(),
-              ),
+              )
+            else
+              _verifyBar(context),
+            _heardLine(context),
           ],
         ),
       );
     });
+  }
+
+  /// Nazra "verify" control: a mic that checks your recitation against the
+  /// visible text, colouring words green (correct) or red (wrong) as you go.
+  Widget _verifyBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final listening = _recite.isListening;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        FilledButton.tonalIcon(
+          onPressed: () => _recite.toggleListen(),
+          icon: Icon(listening ? Icons.stop : Icons.mic, size: 18),
+          label: Text(listening ? 'Stop' : 'Verify recitation'),
+        ),
+        if (_recite.heard.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Reset',
+            icon: Icon(Icons.refresh, size: 20, color: cs.outline),
+            onPressed: () {
+              _recite.stop();
+              _recite.reset();
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Shows exactly what the recogniser heard, so it is obvious whether the
+  /// microphone is producing text (and which engine is running).
+  Widget _heardLine(BuildContext context) {
+    if (!_recite.isListening && _recite.heard.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final cs = Theme.of(context).colorScheme;
+    final engine = _recite.usingQuranEngine ? 'Quran engine' : 'device voice';
+    final text = _recite.heard.isEmpty
+        ? (_recite.isListening ? 'Listening… recite aloud' : '')
+        : _recite.heard;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(Icons.hearing, size: 14, color: cs.outline),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(fontSize: 12, color: cs.outline),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text('· $engine',
+              style: TextStyle(fontSize: 10, color: cs.outlineVariant)),
+        ],
+      ),
+    );
   }
 
   Widget _line(BuildContext context, MushafPage mp, MushafLine line, int index,
@@ -333,33 +398,47 @@ class _MushafPageViewState extends State<_MushafPageView>
       );
     }
     // Nazra: the whole line is visible; each word taps to its ayah actions.
+    // When "verify" is running, words you've recited turn green and the word
+    // you're currently on turns red if it was mispronounced.
     if (!widget.hifz) {
+      final verifying = _recite.isListening || _recite.heard.isNotEmpty;
+      var nazraCounter = matchStart;
+      final nazraChildren = <Widget>[];
+      for (final w in line.words) {
+        final isMatch = !w.isEnd && w.text.trim().isNotEmpty;
+        Color color = pal.ink;
+        if (verifying && isMatch) {
+          if (_recite.isCorrect(nazraCounter)) {
+            color = Colors.green.shade700;
+          } else if (_recite.isWrong(nazraCounter)) {
+            color = Colors.red.shade700;
+          }
+        }
+        if (isMatch) nazraCounter++;
+        nazraChildren.add(GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: w.surah > 0 && w.ayah > 0
+              ? () => showAyahActionsSheet(context,
+                  surah: w.surah, ayah: w.ayah)
+              : null,
+          child: Text(
+            w.glyph,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+                fontFamily: mp.fontFamily,
+                fontSize: fontSize,
+                height: 1.0,
+                color: color),
+          ),
+        ));
+        nazraChildren.add(SizedBox(width: fontSize * 0.12));
+      }
       return FittedBox(
         fit: BoxFit.scaleDown,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.rtl,
-          children: [
-            for (final w in line.words) ...[
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: w.surah > 0 && w.ayah > 0
-                    ? () => showAyahActionsSheet(context,
-                        surah: w.surah, ayah: w.ayah)
-                    : null,
-                child: Text(
-                  w.glyph,
-                  textDirection: TextDirection.rtl,
-                  style: TextStyle(
-                      fontFamily: mp.fontFamily,
-                      fontSize: fontSize,
-                      height: 1.0,
-                      color: pal.ink),
-                ),
-              ),
-              SizedBox(width: fontSize * 0.12),
-            ],
-          ],
+          children: nazraChildren,
         ),
       );
     }

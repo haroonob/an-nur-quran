@@ -339,7 +339,7 @@ class _TajPageViewState extends State<_TajPageView>
     }
     final starts = _matchStarts(tp);
     return LayoutBuilder(builder: (context, c) {
-      final barSpace = widget.hifz ? 56.0 : 0.0;
+      final barSpace = widget.hifz ? 84.0 : 76.0;
       final lineHeight =
           (c.maxHeight - 16 - barSpace) / TajMushafService.linesPerPage;
       final fontSize = lineHeight * 0.58;
@@ -363,11 +363,75 @@ class _TajPageViewState extends State<_TajPageView>
             ),
             if (widget.hifz)
               ReciteControls(
-                  controller: _recite, onReset: () => _recite.reset()),
+                  controller: _recite, onReset: () => _recite.reset())
+            else
+              _verifyBar(context),
+            _heardLine(context),
           ],
         ),
       );
     });
+  }
+
+  /// Nazra "verify" control: mic that checks recitation against the visible
+  /// text, colouring words green (correct) / red (wrong).
+  Widget _verifyBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final listening = _recite.isListening;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        FilledButton.tonalIcon(
+          onPressed: () => _recite.toggleListen(),
+          icon: Icon(listening ? Icons.stop : Icons.mic, size: 18),
+          label: Text(listening ? 'Stop' : 'Verify recitation'),
+        ),
+        if (_recite.heard.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Reset',
+            icon: Icon(Icons.refresh, size: 20, color: cs.outline),
+            onPressed: () {
+              _recite.stop();
+              _recite.reset();
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Shows what the recogniser heard + which engine is running.
+  Widget _heardLine(BuildContext context) {
+    if (!_recite.isListening && _recite.heard.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final cs = Theme.of(context).colorScheme;
+    final engine = _recite.usingQuranEngine ? 'Quran engine' : 'device voice';
+    final text = _recite.heard.isEmpty
+        ? (_recite.isListening ? 'Listening… recite aloud' : '')
+        : _recite.heard;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(Icons.hearing, size: 14, color: cs.outline),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(fontSize: 12, color: cs.outline),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text('· $engine',
+              style: TextStyle(fontSize: 10, color: cs.outlineVariant)),
+        ],
+      ),
+    );
   }
 
   Widget _line(BuildContext context, TajLine line, int index, int matchStart,
@@ -419,11 +483,23 @@ class _TajPageViewState extends State<_TajPageView>
         final fitted = FittedBox(fit: BoxFit.scaleDown, child: text);
         return line.centered ? Center(child: fitted) : fitted;
       }
+      final verifying = _recite.isListening || _recite.heard.isNotEmpty;
+      var nazraCounter = matchStart;
       final children = <Widget>[];
       for (var i = 0; i < line.words.length; i++) {
         final w = line.words[i];
         if (w.trim().isEmpty) continue;
         final ref = i < line.refs.length ? line.refs[i] : const [0, 0];
+        final isMatch = _isRecitableWord(w);
+        Color color = pal.ink;
+        if (verifying && isMatch) {
+          if (_recite.isCorrect(nazraCounter)) {
+            color = Colors.green.shade700;
+          } else if (_recite.isWrong(nazraCounter)) {
+            color = Colors.red.shade700;
+          }
+        }
+        if (isMatch) nazraCounter++;
         children.add(GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: ref[0] > 0 && ref[1] > 0
@@ -436,7 +512,7 @@ class _TajPageViewState extends State<_TajPageView>
                   fontFamily: TajMushafService.fontFamily,
                   fontSize: fontSize,
                   height: 1.0,
-                  color: pal.ink)),
+                  color: color)),
         ));
         children.add(SizedBox(width: fontSize * 0.14));
       }
