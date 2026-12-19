@@ -54,6 +54,12 @@ class SpeechService {
       listenOptions: SpeechListenOptions(
         partialResults: true,
         listenMode: ListenMode.dictation,
+        // Keep the session alive across the natural pauses BETWEEN ayahs.
+        // Without long pause/listen windows the recogniser ends after the first
+        // ayah's silence and recitation appears to "stop after the first ayah".
+        // The controller also restarts on done/notListening as a backstop.
+        pauseFor: const Duration(seconds: 30),
+        listenFor: const Duration(minutes: 5),
         // Prefer online recognition: Arabic is widely supported in the cloud
         // even when no offline language pack is installed on the device.
         onDevice: false,

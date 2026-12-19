@@ -185,9 +185,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Quran recognition engine'),
             subtitle: Text(_quranModelReady
-                ? 'On-device Quran-tuned model (Abdou/quran-asr-small, MIT). '
-                    'More accurate for tajweed than the phone\'s recogniser.'
-                : 'Download the ~36 MB model below, then turn this on.'),
+                ? 'On-device Quran-tuned Whisper model (tarteel-ai '
+                    'whisper-base-ar-quran, Apache-2.0). Much more accurate for '
+                    'recitation than the phone\'s recogniser. Works offline.'
+                : 'Download the ${QuranModelService.approxSize} model below, '
+                    'then turn this on. Wi-Fi recommended.'),
             value: s.useQuranAsr && _quranModelReady,
             onChanged: _quranModelReady
                 ? (v) => state.updateSettings(s..useQuranAsr = v)
@@ -202,8 +204,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           else if (!_quranModelReady)
             ListTile(
               leading: const Icon(Icons.download),
-              title: const Text('Download Quran model (~36 MB)'),
-              subtitle: const Text('One-time, cached on device'),
+              title: const Text(
+                  'Download Quran model (${QuranModelService.approxSize})'),
+              subtitle: const Text('One-time, cached on device · Wi-Fi recommended'),
               onTap: _downloadQuranModel,
             )
           else

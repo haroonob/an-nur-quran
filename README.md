@@ -55,8 +55,8 @@ and download translations & tafsir in many languages. Everything is stored
 
 | Device | APK |
 |--------|-----|
-| **Most phones (64-bit)** | [an-nur-quran-v1.3.3-64bit.apk](installers/android/an-nur-quran-v1.3.3-64bit.apk) |
-| Older 32-bit phones | [an-nur-quran-v1.3.3-32bit-old-phones.apk](installers/android/an-nur-quran-v1.3.3-32bit-old-phones.apk) |
+| **Most phones (64-bit)** | [an-nur-quran-v1.4.0-64bit.apk](installers/android/an-nur-quran-v1.4.0-64bit.apk) |
+| Older 32-bit phones | [an-nur-quran-v1.4.0-32bit-old-phones.apk](installers/android/an-nur-quran-v1.4.0-32bit-old-phones.apk) |
 
 Open the link on your phone, allow "install from unknown sources", and install.
 iPhone: see [`installers/ios/`](installers/ios/) — a signed build needs a Mac.

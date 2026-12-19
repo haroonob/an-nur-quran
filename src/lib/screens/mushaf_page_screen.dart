@@ -269,9 +269,9 @@ class _MushafPageViewState extends State<_MushafPageView>
     final pal = readerPalette(context, context.read<AppState>().settings.readerTheme);
     return LayoutBuilder(builder: (context, c) {
       // 15 text lines + a little chrome; size glyphs to fill the height.
-      final barSpace = widget.hifz ? 84.0 : 76.0;
-      final lineHeight = (c.maxHeight - 24 - barSpace) / 15;
-      final fontSize = lineHeight * 0.62;
+      final barSpace = widget.hifz ? 66.0 : 58.0;
+      final lineHeight = (c.maxHeight - 12 - barSpace) / 15;
+      final fontSize = lineHeight * 0.74;
       final cs = Theme.of(context).colorScheme;
       return Container(
         color: pal.bg,

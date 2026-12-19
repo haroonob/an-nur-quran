@@ -339,10 +339,10 @@ class _TajPageViewState extends State<_TajPageView>
     }
     final starts = _matchStarts(tp);
     return LayoutBuilder(builder: (context, c) {
-      final barSpace = widget.hifz ? 84.0 : 76.0;
+      final barSpace = widget.hifz ? 60.0 : 44.0;
       final lineHeight =
-          (c.maxHeight - 16 - barSpace) / TajMushafService.linesPerPage;
-      final fontSize = lineHeight * 0.58;
+          (c.maxHeight - 10 - barSpace) / TajMushafService.linesPerPage;
+      final fontSize = lineHeight * 0.70;
       return Container(
         color: pal.bg,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
