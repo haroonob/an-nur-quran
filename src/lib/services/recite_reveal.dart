@@ -111,20 +111,14 @@ class ReciteRevealController extends ChangeNotifier {
     _heard = transcript.trim();
     final a = alignRecitation(_words, transcript);
     _states = a.states;
-    // Reveal up to the furthest correctly-recited word. A single isolated slip
-    // (one word the recogniser mis-heard) is bridged so the page keeps moving
-    // with the voice, but a genuine skip — two or more non-correct words in a
-    // row, e.g. a whole missed ayah — stops the reveal there.
+    // Reveal up to the furthest correctly-recited word, full stop. A mistake or
+    // a mis-heard word NEVER blocks the page: it is only flagged (red) while the
+    // reveal keeps following the voice to wherever recitation has actually
+    // reached. Blocking on a slip made the page freeze and become unusable the
+    // moment a single word came through wrong.
     var reveal = 0;
-    var gap = 0;
     for (var i = 0; i < a.states.length; i++) {
-      if (a.states[i] == WordState.correct) {
-        reveal = i + 1;
-        gap = 0;
-      } else {
-        gap++;
-        if (gap > 1) break;
-      }
+      if (a.states[i] == WordState.correct) reveal = i + 1;
     }
     if (reveal > _revealed) _revealed = reveal;
     notifyListeners();
