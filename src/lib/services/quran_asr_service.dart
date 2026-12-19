@@ -11,12 +11,10 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 /// Downloads and holds the on-device Quran recognition model used by the beta
 /// engine.
 ///
-/// Model: a sherpa-onnx int8 conversion of **tarteel-ai/whisper-base-ar-quran**
-/// (Apache-2.0) — a Whisper-base fine-tuned on Quran recitation (the "everyayah"
-/// dataset). Whisper gives far better recitation accuracy than a tiny
-/// letter-CTC, at the cost of a larger download (~160 MB) and non-streaming
-/// decoding (max 30 s of audio per pass). Source repo:
-/// huggingface.co/Osoo99/quran-whisper-sherpa-int8 (Apache-2.0).
+/// Model: an open-source (Apache-2.0) Whisper-base fine-tuned on Quran
+/// recitation, converted to sherpa-onnx int8. Whisper gives far better
+/// recitation accuracy than a tiny letter-CTC, at the cost of a larger download
+/// (~160 MB) and non-streaming decoding (max 30 s of audio per pass).
 class QuranModelService {
   QuranModelService._();
   static final QuranModelService instance = QuranModelService._();

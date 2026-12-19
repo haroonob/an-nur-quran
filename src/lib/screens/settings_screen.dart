@@ -185,9 +185,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Quran recognition engine'),
             subtitle: Text(_quranModelReady
-                ? 'On-device Quran-tuned Whisper model (tarteel-ai '
-                    'whisper-base-ar-quran, Apache-2.0). Much more accurate for '
-                    'recitation than the phone\'s recogniser. Works offline.'
+                ? 'On-device Quran-tuned speech model (open-source, Apache-2.0). '
+                    'Much more accurate for recitation than the phone\'s '
+                    'recogniser. Works offline.'
                 : 'Download the ${QuranModelService.approxSize} model below, '
                     'then turn this on. Wi-Fi recommended.'),
             value: s.useQuranAsr && _quranModelReady,
@@ -238,7 +238,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _resourceTile('Quran text, QCF fonts & King Fahd layout',
               'quran.com', 'https://quran.com'),
           _resourceTile('Taj 16-line layout & Indo-Pak script',
-              'Quranic Universal Library (QUL)', 'https://qul.tarteel.ai'),
+              'Quranic Universal Library (QUL)',
+              'https://github.com/haroonob/hifzapp-assets'),
           _resourceTile('Open-source project', 'github.com/haroonob/hifzapp-assets',
               'https://github.com/haroonob/hifzapp-assets'),
           const Padding(

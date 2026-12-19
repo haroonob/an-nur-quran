@@ -55,8 +55,8 @@ and download translations & tafsir in many languages. Everything is stored
 
 | Device | APK |
 |--------|-----|
-| **Most phones (64-bit)** | [an-nur-quran-v1.4.0-64bit.apk](installers/android/an-nur-quran-v1.4.0-64bit.apk) |
-| Older 32-bit phones | [an-nur-quran-v1.4.0-32bit-old-phones.apk](installers/android/an-nur-quran-v1.4.0-32bit-old-phones.apk) |
+| **Most phones (64-bit)** | [an-nur-quran-v1.4.1-64bit.apk](installers/android/an-nur-quran-v1.4.1-64bit.apk) |
+| Older 32-bit phones | [an-nur-quran-v1.4.1-32bit-old-phones.apk](installers/android/an-nur-quran-v1.4.1-32bit-old-phones.apk) |
 
 Open the link on your phone, allow "install from unknown sources", and install.
 iPhone: see [`installers/ios/`](installers/ios/) — a signed build needs a Mac.
@@ -82,7 +82,7 @@ Requires the Flutter SDK (3.x), JDK 17 and the Android SDK. See
 
 - **Quran text & audio:** [alquran.cloud](https://alquran.cloud),
   [quran.com API](https://api.quran.com) (text, audio, QCF fonts, King Fahd layout).
-- **Taj 16-line layout & Indo-Pak script:** [Quranic Universal Library (QUL)](https://qul.tarteel.ai).
+- **Taj 16-line layout & Indo-Pak script:** Quranic Universal Library (QUL).
 - **Translations:** [fawazahmed0 Quran API](https://github.com/fawazahmed0/quran-api).
 - **Tafsir:** [quran.com](https://quran.com) tafsir resources.
 
